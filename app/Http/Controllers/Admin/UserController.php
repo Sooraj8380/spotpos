@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UserRequest;
 use App\Models\Event;
 use App\Models\Payment;
-use App\Models\PrinterJob;
 use App\Models\User;
 use App\Support\AdminPasswordPolicy;
 use Illuminate\Http\RedirectResponse;
@@ -67,20 +66,12 @@ class UserController extends Controller
             ->orderByDesc('event_user.id')
             ->get();
 
-        $printedCountsByEvent = PrinterJob::query()
-            ->where('printed_by', $user->id)
-            ->whereNotNull('event_id')
-            ->selectRaw('event_id, COUNT(*) as jobs_count')
-            ->groupBy('event_id')
-            ->pluck('jobs_count', 'event_id');
-
         $activeCount = $handledEvents->filter(fn ($ev) => (bool) ($ev->pivot->is_active ?? false))->count();
         $pastCount = $handledEvents->count() - $activeCount;
 
         return view('admin.users.show', compact(
             'user',
             'handledEvents',
-            'printedCountsByEvent',
             'activeCount',
             'pastCount'
         ));
@@ -89,8 +80,12 @@ class UserController extends Controller
     public function create(): View
     {
         $passwordPolicy = AdminPasswordPolicy::clientConfig();
+        $user = new User([
+            'role' => User::ROLE_STAFF,
+            'is_active' => true,
+        ]);
 
-        return view('admin.users.create', compact('passwordPolicy'));
+        return view('admin.users.create', compact('user', 'passwordPolicy'));
     }
 
     public function store(UserRequest $request): RedirectResponse
@@ -105,7 +100,7 @@ class UserController extends Controller
                 'phone' => $validated['phone'] ?? null,
                 'role' => $validated['role'],
                 'is_admin' => $validated['role'] === User::ROLE_ADMIN,
-                'is_active' => (bool) ($validated['is_active'] ?? true),
+                'is_active' => $validated['role'] === User::ROLE_ADMIN ? true : (bool) ($validated['is_active'] ?? true),
                 'password' => Hash::make($validated['password']),
                 'password_changed_at' => now(),
                 'email_verified_at' => now(),
@@ -151,7 +146,7 @@ class UserController extends Controller
                 'phone' => $validated['phone'] ?? null,
                 'role' => $validated['role'],
                 'is_admin' => $validated['role'] === User::ROLE_ADMIN,
-                'is_active' => (bool) ($validated['is_active'] ?? true),
+                'is_active' => $validated['role'] === User::ROLE_ADMIN ? true : (bool) ($validated['is_active'] ?? true),
             ];
 
             if (! empty($validated['password'])) {
@@ -216,8 +211,10 @@ class UserController extends Controller
         }
 
         $validated = $request->validate([
-            'event_ids' => ['nullable', 'array'],
+            'event_ids' => ['nullable', 'array', 'max:1'],
             'event_ids.*' => ['integer', 'exists:events,id'],
+        ], [
+            'event_ids.max' => 'Only one stall/event can be assigned to a handler at a time.',
         ]);
 
         DB::transaction(function () use ($user, $validated): void {
@@ -235,6 +232,10 @@ class UserController extends Controller
 
     public function toggleActive(User $user): RedirectResponse
     {
+        if ($user->role === User::ROLE_ADMIN) {
+            return back()->with('error', 'Super Admin accounts cannot be deactivated.');
+        }
+
         if ((int) $user->id === (int) auth()->id()) {
             return back()->with('error', 'You cannot deactivate your own account.');
         }

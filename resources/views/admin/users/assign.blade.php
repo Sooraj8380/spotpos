@@ -8,22 +8,9 @@
 @php
     $fromShow = request()->query('redirect') === 'show';
     $backUrl = $fromShow ? route('admin.users.show', $user) : route('admin.users.index');
-    $selectedIds = array_map('intval', old('event_ids', $assignedEventIds));
+    $rawSelected = old('event_id', $assignedEventIds[0] ?? null);
+    $selectedEventId = ($rawSelected !== null && $rawSelected !== '') ? (int) $rawSelected : null;
 @endphp
-
-<div class="mb-2 d-flex justify-content-between align-items-center gap-2 flex-wrap">
-    <a href="{{ $backUrl }}" class="btn btn-sm btn-light border">
-        <i class="bi bi-arrow-left me-1"></i> Back
-    </a>
-    <div class="d-flex gap-2">
-        <a href="{{ route('admin.users.show', $user) }}" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-eye me-1"></i> View Details
-        </a>
-        <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-sm btn-outline-primary">
-            <i class="bi bi-pencil me-1"></i> Edit User
-        </a>
-    </div>
-</div>
 
 <form method="POST" action="{{ route('admin.users.assign-events', $user) }}">
     @csrf
@@ -37,6 +24,9 @@
         <div class="saas-card-body border-bottom bg-light bg-opacity-50 py-2 px-3">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                 <div class="d-flex align-items-center gap-2">
+                    <a href="{{ $backUrl }}" class="btn btn-sm btn-light border btn-icon" title="Back" aria-label="Back">
+                        <i class="bi bi-arrow-left"></i>
+                    </a>
                     <span class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold flex-shrink-0" style="width: 32px; height: 32px; font-size: 0.8rem;">
                         {{ strtoupper(substr($user->name, 0, 1)) }}
                     </span>
@@ -53,6 +43,14 @@
                         </div>
                     </div>
                 </div>
+                <div class="d-flex gap-2">
+                    <a href="{{ route('admin.users.show', $user) }}" class="btn btn-sm btn-outline-secondary">
+                        <i class="bi bi-eye me-1"></i> View Details
+                    </a>
+                    <a href="{{ route('admin.users.edit', $user) }}" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-pencil me-1"></i> Edit User
+                    </a>
+                </div>
             </div>
         </div>
 
@@ -60,33 +58,35 @@
         <div class="saas-card-header flex-wrap gap-2">
             <div>
                 <h3 class="h6 fw-bold mb-0">
-                    <i class="bi bi-geo-alt-fill me-1 text-primary"></i> Assigned City Events (Stall Handler Scope)
+                    <i class="bi bi-geo-alt-fill me-1 text-primary"></i> Assigned City Event (Stall Handler Scope)
                 </h3>
                 <div class="text-secondary" style="font-size: 0.76rem;">
-                    Stall Handlers can only view orders, tokens, spot auto-print queue, and sales for their assigned event(s). Previously handled events remain saved in their history.
+                    Only one stall/event can be assigned at a time. Previously handled events remain saved in their history.
                 </div>
             </div>
-            <span class="badge-soft badge-soft-primary" id="selectedEventsCountBadge">0 selected</span>
+            <span class="badge-soft badge-soft-primary" id="selectedEventsCountBadge">No stall selected</span>
         </div>
 
-        <!-- Search & Quick Selection Bar -->
+        <!-- Search, Status Filter & Clear Bar -->
         <div class="saas-card-body border-bottom py-2 px-3 bg-light bg-opacity-50">
-            <div class="d-flex flex-wrap align-items-center gap-2">
-                <div class="input-group input-group-sm flex-grow-1">
+            <div class="d-flex flex-nowrap align-items-center gap-2">
+                <div class="input-group input-group-sm flex-grow-1 w-auto" style="min-width: 0;">
                     <span class="input-group-text bg-white"><i class="bi bi-search text-secondary"></i></span>
                     <input type="search" id="userEventSearchInput" class="form-control" placeholder="Filter events by name, city, or code...">
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="selectAllUserEventsBtn">
-                    <i class="bi bi-check2-all me-1"></i>Select All
-                </button>
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="clearAllUserEventsBtn">
-                    Clear
+                <select id="userEventStatusFilter" class="form-select form-select-sm flex-shrink-0" data-no-search style="width: auto; min-width: 112px;" aria-label="Filter by status">
+                    <option value="all">All Status</option>
+                    <option value="active">Active</option>
+                    <option value="inactive">Inactive</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="clearAllUserEventsBtn">
+                    <i class="bi bi-x-circle me-1"></i>Clear
                 </button>
             </div>
         </div>
 
-        <!-- Scrollable Event Checklist (shows ~5 items, then scrolls) -->
-        <div class="saas-card-body p-0" style="max-height: 285px; overflow-y: auto;">
+        <!-- Paginated Single-Select Event List (10 per page) -->
+        <div class="saas-card-body p-0">
             @if ($events->isEmpty())
                 <div class="text-center py-5 px-3 text-secondary">
                     <i class="bi bi-calendar-x fs-2 d-block mb-2 opacity-50"></i>
@@ -96,19 +96,21 @@
                     </div>
                 </div>
             @else
+                <input type="hidden" name="event_id" value="">
                 <div class="list-group list-group-flush" id="userEventsList">
                     @foreach ($events as $ev)
-                        @php($isChecked = in_array((int) $ev->id, $selectedIds, true))
+                        @php($isChecked = $selectedEventId === (int) $ev->id)
                         <div
                             class="list-group-item user-event-row py-2 px-3 d-flex align-items-center justify-content-between gap-3"
                             style="min-height: 56px;"
                             data-event-search="{{ strtolower($ev->name . ' ' . $ev->place . ' ' . ($ev->code ?? '')) }}"
+                            data-event-status="{{ $ev->is_active ? 'active' : 'inactive' }}"
                         >
                             <div class="form-check d-flex align-items-center gap-2 mb-0 min-w-0 flex-grow-1">
                                 <input
-                                    class="form-check-input user-event-checkbox flex-shrink-0 mt-0"
-                                    type="checkbox"
-                                    name="event_ids[]"
+                                    class="form-check-input user-event-radio flex-shrink-0 mt-0"
+                                    type="radio"
+                                    name="event_id"
                                     value="{{ $ev->id }}"
                                     id="assign_event_{{ $ev->id }}"
                                     {{ $isChecked ? 'checked' : '' }}
@@ -120,8 +122,10 @@
                                     <div class="min-w-0">
                                         <div class="fw-semibold text-truncate small text-dark">
                                             {{ $ev->name }}
-                                            @if (! $ev->is_active)
-                                                <span class="badge-soft badge-soft-secondary ms-1">Ended</span>
+                                            @if ($ev->is_active)
+                                                <span class="badge-soft badge-soft-success ms-1">Active</span>
+                                            @else
+                                                <span class="badge-soft badge-soft-secondary ms-1">Inactive</span>
                                             @endif
                                         </div>
                                         <div class="text-secondary text-truncate" style="font-size: 0.74rem;">
@@ -141,11 +145,23 @@
                     @endforeach
                 </div>
                 <div id="userEventsEmptyFilter" class="text-center py-4 text-secondary small d-none">
-                    No events match your search.
+                    No events match your filter.
                 </div>
             @endif
         </div>
 
+        <div id="userEventsPaginationWrap" class="saas-card-body border-top py-2 px-3 d-none">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div id="userEventsPaginationInfo" class="small text-secondary"></div>
+                <nav aria-label="Event assignment pagination">
+                    <ul id="userEventsPaginationList" class="pagination pagination-sm mb-0"></ul>
+                </nav>
+            </div>
+        </div>
+
+        @error('event_id')
+            <div class="px-3 py-2 text-danger small border-top bg-danger-subtle bg-opacity-10">{{ $message }}</div>
+        @enderror
         @error('event_ids')
             <div class="px-3 py-2 text-danger small border-top bg-danger-subtle bg-opacity-10">{{ $message }}</div>
         @enderror
@@ -153,9 +169,9 @@
             <div class="px-3 py-2 text-danger small border-top bg-danger-subtle bg-opacity-10">{{ $message }}</div>
         @enderror
 
-        <div class="saas-card-body border-top d-flex justify-content-end gap-2 bg-light bg-opacity-50">
-            <a href="{{ $backUrl }}" class="btn btn-outline-secondary">Cancel</a>
-            <button type="submit" class="btn btn-primary px-4">
+        <div class="saas-card-body border-top d-flex justify-content-end gap-2 bg-light bg-opacity-50 py-2 px-3">
+            <a href="{{ $backUrl }}" class="btn btn-sm btn-outline-secondary">Cancel</a>
+            <button type="submit" class="btn btn-sm btn-primary px-3">
                 <i class="bi bi-check2-circle me-1"></i> Save Assignment
             </button>
         </div>
@@ -166,83 +182,142 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    const PAGE_SIZE = 10;
     const countBadge = document.getElementById('selectedEventsCountBadge');
     const searchInput = document.getElementById('userEventSearchInput');
+    const statusFilter = document.getElementById('userEventStatusFilter');
     const emptyFilterEl = document.getElementById('userEventsEmptyFilter');
-    const selectAllBtn = document.getElementById('selectAllUserEventsBtn');
     const clearAllBtn = document.getElementById('clearAllUserEventsBtn');
+    const paginationWrap = document.getElementById('userEventsPaginationWrap');
+    const paginationInfo = document.getElementById('userEventsPaginationInfo');
+    const paginationList = document.getElementById('userEventsPaginationList');
     const eventRows = Array.from(document.querySelectorAll('.user-event-row'));
+    let currentPage = 1;
 
-    function syncRowState(row) {
-        const checkbox = row.querySelector('.user-event-checkbox');
-        const assignedBadge = row.querySelector('.user-event-assigned-badge');
-        const unselectedLabel = row.querySelector('.user-event-unselected-label');
-        const checked = !!checkbox?.checked;
+    function syncAllRows() {
+        let selectedCount = 0;
+        eventRows.forEach(function (row) {
+            const radio = row.querySelector('.user-event-radio');
+            const assignedBadge = row.querySelector('.user-event-assigned-badge');
+            const unselectedLabel = row.querySelector('.user-event-unselected-label');
+            const checked = !!radio?.checked;
+            if (checked) selectedCount++;
 
-        if (assignedBadge) {
-            assignedBadge.classList.toggle('d-none', !checked);
+            if (assignedBadge) {
+                assignedBadge.classList.toggle('d-none', !checked);
+            }
+            if (unselectedLabel) {
+                unselectedLabel.classList.toggle('d-none', checked);
+            }
+
+            row.classList.toggle('bg-primary-subtle', checked);
+            row.classList.toggle('bg-opacity-10', checked);
+        });
+
+        if (countBadge) {
+            countBadge.textContent = selectedCount > 0 ? '1 stall selected' : 'No stall selected';
         }
-        if (unselectedLabel) {
-            unselectedLabel.classList.toggle('d-none', checked);
-        }
-
-        row.classList.toggle('bg-primary-subtle', checked);
-        row.classList.toggle('bg-opacity-10', checked);
     }
 
-    function updateSelectedCount() {
-        if (!countBadge) return;
-        const checkedCount = eventRows.filter((row) => row.querySelector('.user-event-checkbox')?.checked).length;
-        countBadge.textContent = checkedCount + ' selected';
+    function renderPagination(totalFiltered, totalPages, startIdx, shownCount) {
+        if (!paginationWrap || !paginationInfo || !paginationList) return;
+
+        if (totalFiltered === 0) {
+            paginationWrap.classList.add('d-none');
+            paginationInfo.textContent = '';
+            paginationList.innerHTML = '';
+            return;
+        }
+
+        paginationWrap.classList.remove('d-none');
+        const from = startIdx + 1;
+        const to = startIdx + shownCount;
+        paginationInfo.textContent = `Showing ${from}–${to} of ${totalFiltered}`;
+        paginationList.innerHTML = '';
+
+        if (totalPages <= 1) {
+            return;
+        }
+
+        function createPageItem(label, targetPage, disabled, active) {
+            const li = document.createElement('li');
+            li.className = 'page-item' + (disabled ? ' disabled' : '') + (active ? ' active' : '');
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'page-link';
+            btn.textContent = label;
+            if (!disabled && !active) {
+                btn.addEventListener('click', function () {
+                    currentPage = targetPage;
+                    applyFiltersAndPagination(false);
+                });
+            }
+            li.appendChild(btn);
+            return li;
+        }
+
+        paginationList.appendChild(createPageItem('‹', currentPage - 1, currentPage <= 1, false));
+        for (let p = 1; p <= totalPages; p++) {
+            paginationList.appendChild(createPageItem(String(p), p, false, p === currentPage));
+        }
+        paginationList.appendChild(createPageItem('›', currentPage + 1, currentPage >= totalPages, false));
+    }
+
+    function applyFiltersAndPagination(resetPage = false) {
+        if (resetPage) {
+            currentPage = 1;
+        }
+
+        const query = (searchInput?.value || '').trim().toLowerCase();
+        const status = statusFilter?.value || 'all';
+
+        const matchingRows = eventRows.filter(function (row) {
+            const matchSearch = !query || (row.getAttribute('data-event-search') || '').includes(query);
+            const matchStatus = status === 'all' || (row.getAttribute('data-event-status') || '') === status;
+            return matchSearch && matchStatus;
+        });
+
+        const totalFiltered = matchingRows.length;
+        const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+        currentPage = Math.min(Math.max(1, currentPage), totalPages);
+
+        const startIdx = (currentPage - 1) * PAGE_SIZE;
+        const endIdx = startIdx + PAGE_SIZE;
+        const pageSet = new Set(matchingRows.slice(startIdx, endIdx));
+
+        eventRows.forEach(function (row) {
+            row.classList.toggle('d-none', !pageSet.has(row));
+        });
+
+        emptyFilterEl?.classList.toggle('d-none', totalFiltered > 0 || eventRows.length === 0);
+        renderPagination(totalFiltered, totalPages, startIdx, pageSet.size);
     }
 
     eventRows.forEach(function (row) {
-        const checkbox = row.querySelector('.user-event-checkbox');
-        syncRowState(row);
-
-        checkbox?.addEventListener('change', function () {
-            syncRowState(row);
-            updateSelectedCount();
-        });
+        const radio = row.querySelector('.user-event-radio');
+        radio?.addEventListener('change', syncAllRows);
     });
 
-    updateSelectedCount();
+    syncAllRows();
+    applyFiltersAndPagination(true);
 
     searchInput?.addEventListener('input', function () {
-        const query = (searchInput.value || '').trim().toLowerCase();
-        let visible = 0;
-
-        eventRows.forEach(function (row) {
-            const match = !query || (row.getAttribute('data-event-search') || '').includes(query);
-            row.classList.toggle('d-none', !match);
-            if (match) visible++;
-        });
-
-        emptyFilterEl?.classList.toggle('d-none', visible > 0 || eventRows.length === 0);
+        applyFiltersAndPagination(true);
     });
 
-    selectAllBtn?.addEventListener('click', function () {
-        eventRows.forEach(function (row) {
-            if (row.classList.contains('d-none')) return;
-            const checkbox = row.querySelector('.user-event-checkbox');
-            if (checkbox && !checkbox.checked) {
-                checkbox.checked = true;
-                syncRowState(row);
-            }
-        });
-        updateSelectedCount();
+    statusFilter?.addEventListener('change', function () {
+        applyFiltersAndPagination(true);
     });
 
     clearAllBtn?.addEventListener('click', function () {
         eventRows.forEach(function (row) {
-            if (row.classList.contains('d-none')) return;
-            const checkbox = row.querySelector('.user-event-checkbox');
-            if (checkbox && checkbox.checked) {
-                checkbox.checked = false;
-                syncRowState(row);
+            const radio = row.querySelector('.user-event-radio');
+            if (radio) {
+                radio.checked = false;
             }
         });
-        updateSelectedCount();
+        syncAllRows();
     });
 });
 </script>

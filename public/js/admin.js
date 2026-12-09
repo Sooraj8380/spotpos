@@ -61,6 +61,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const isDelete = Boolean(form.querySelector('input[name="_method"][value="DELETE"]'));
             const title = form.getAttribute('data-confirm-title') || (isDelete ? 'Confirm Delete' : 'Confirm Action');
             const btnLabel = form.getAttribute('data-confirm-btn') || (isDelete ? 'Delete' : 'Confirm');
+            const btnClass = form.getAttribute('data-confirm-btn-class') || 'btn-danger';
 
             if (!confirmModal || !confirmMessageEl || !confirmTitleEl || !confirmSubmitBtn) {
                 return;
@@ -69,6 +70,7 @@ document.addEventListener('DOMContentLoaded', function () {
             confirmTitleEl.textContent = title;
             confirmMessageEl.textContent = msg;
             confirmSubmitBtn.textContent = btnLabel;
+            confirmSubmitBtn.className = 'btn btn-sm ' + btnClass;
             pendingConfirmForm = form;
             confirmModal.show();
         });
@@ -524,7 +526,12 @@ document.addEventListener('DOMContentLoaded', function () {
         searchableSelectInstances.push({ wrapper: wrapper, close: close });
     }
 
-    document.querySelectorAll('select[data-searchable-select], select.form-select:not([data-no-search])').forEach(initSearchableSelect);
+    document.querySelectorAll('select[data-searchable-select], select.form-select:not([data-no-search])').forEach(function (select) {
+        if (!select.hasAttribute('data-searchable-select') && select.options.length <= 5) {
+            return;
+        }
+        initSearchableSelect(select);
+    });
 
     document.addEventListener('click', function (e) {
         if (!e.target.closest('.searchable-select')) {

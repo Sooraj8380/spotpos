@@ -126,8 +126,16 @@
                                     </button>
                                 </form>
                             @endif
-                            @if ((int) $u->id !== (int) auth()->id())
-                                <form method="POST" action="{{ route('admin.users.toggle-active', $u) }}" class="d-inline">
+                            @if ((int) $u->id !== (int) auth()->id() && $u->role !== \App\Models\User::ROLE_ADMIN)
+                                <form
+                                    method="POST"
+                                    action="{{ route('admin.users.toggle-active', $u) }}"
+                                    class="d-inline"
+                                    data-confirm="{{ $u->is_active ? "Deactivate '{$u->name}'? They will not be able to log in until reactivated." : "Activate '{$u->name}'? They will be able to log in again." }}"
+                                    data-confirm-title="{{ $u->is_active ? 'Deactivate User' : 'Activate User' }}"
+                                    data-confirm-btn="{{ $u->is_active ? 'Deactivate' : 'Activate' }}"
+                                    data-confirm-btn-class="{{ $u->is_active ? 'btn-warning' : 'btn-success' }}"
+                                >
                                     @csrf
                                     @method('PATCH')
                                     <button type="submit" class="btn btn-sm btn-outline-secondary" title="{{ $u->is_active ? 'Deactivate' : 'Activate' }}">

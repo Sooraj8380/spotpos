@@ -746,3 +746,120 @@ body {
     font-size: 1.05rem;
     flex-shrink: 0;
 }
+
+/* User Form & Security UI */
+.form-section-label {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.input-group-clean .input-group-text {
+    background-color: #f8fafc;
+    border-color: #dee2e6;
+    color: #64748b;
+}
+
+.input-group-clean .form-control:focus {
+    z-index: 3;
+}
+
+.role-option-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+    padding: 0.8rem 0.9rem;
+    border: 1px solid var(--border-color);
+    border-radius: 11px;
+    background: #ffffff;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.role-option-card:hover {
+    border-color: #c7d2fe;
+    background-color: #f8fafc;
+}
+
+.role-option-card.is-selected {
+    border-color: var(--primary);
+    background-color: #eef2ff;
+    box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.2);
+}
+
+.role-option-card.is-disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+.role-option-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+.status-toggle-card {
+    padding: 0.85rem 0.95rem;
+    border: 1px solid var(--border-color);
+    border-radius: 11px;
+    background: #f8fafc;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.status-toggle-card.is-active {
+    border-color: #bbf7d0;
+    background: #f0fdf4;
+}
+
+.status-toggle-card.is-inactive {
+    border-color: #e2e8f0;
+    background: #f8fafc;
+}
+
+.password-checklist {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.75rem 0.9rem;
+}
+
+.password-rule {
+    font-size: 0.78rem;
+    color: #64748b;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    transition: color 0.15s ease;
+}
+
+.password-rule.is-met {
+    color: #15803d;
+    font-weight: 500;
+}
+
+.password-rule.is-failed {
+    color: #b91c1c;
+}
+
+.strength-bar-track {
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.strength-bar-fill {
+    height: 100%;
+    width: 0%;
+    transition: width 0.2s ease, background-color 0.2s ease;
+}

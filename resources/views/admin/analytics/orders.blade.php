@@ -43,50 +43,90 @@
 <div class="row g-2 mb-2">
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Total Orders (Range)</div>
-            <div class="kpi-value mt-1">{{ number_format($c['total_orders']) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Total Orders (Range)</div>
+                    <div class="kpi-value mt-1">{{ number_format($c['total_orders']) }}</div>
+                </div>
+                <div class="kpi-icon bg-info-subtle text-info"><i class="bi bi-bag-check"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Today's Orders</div>
-            <div class="kpi-value mt-1">{{ number_format($c['todays_orders']) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Today's Orders</div>
+                    <div class="kpi-value mt-1">{{ number_format($c['todays_orders']) }}</div>
+                </div>
+                <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-calendar-day"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Weekly Orders</div>
-            <div class="kpi-value mt-1">{{ number_format($c['weekly_orders']) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Weekly Orders</div>
+                    <div class="kpi-value mt-1">{{ number_format($c['weekly_orders']) }}</div>
+                </div>
+                <div class="kpi-icon bg-info-subtle text-info"><i class="bi bi-calendar-week"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Monthly Orders</div>
-            <div class="kpi-value mt-1">{{ number_format($c['monthly_orders']) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Monthly Orders</div>
+                    <div class="kpi-value mt-1">{{ number_format($c['monthly_orders']) }}</div>
+                </div>
+                <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-calendar3"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Payment Pending</div>
-            <div class="kpi-value mt-1 text-warning">{{ number_format($c['pending_orders']) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Payment Pending</div>
+                    <div class="kpi-value mt-1 text-warning">{{ number_format($c['pending_orders']) }}</div>
+                </div>
+                <div class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-hourglass-split"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Payment Successful</div>
-            <div class="kpi-value mt-1 text-success">{{ number_format($c['completed_orders']) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Payment Successful</div>
+                    <div class="kpi-value mt-1 text-success">{{ number_format($c['completed_orders']) }}</div>
+                </div>
+                <div class="kpi-icon bg-success-subtle text-success"><i class="bi bi-check2-circle"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Failed / Refunded</div>
-            <div class="kpi-value mt-1 text-danger">{{ number_format($c['cancelled_orders']) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Failed / Refunded</div>
+                    <div class="kpi-value mt-1 text-danger">{{ number_format($c['cancelled_orders']) }}</div>
+                </div>
+                <div class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-x-octagon"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Average Order Value</div>
-            <div class="kpi-value mt-1 text-primary">{{ $currencySymbol }}{{ number_format($c['avg_order_value'], 2) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Average Order Value</div>
+                    <div class="kpi-value mt-1 text-primary">{{ $currencySymbol }}{{ number_format($c['avg_order_value'], 2) }}</div>
+                </div>
+                <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-cash-coin"></i></div>
+            </div>
         </div>
     </div>
 </div>

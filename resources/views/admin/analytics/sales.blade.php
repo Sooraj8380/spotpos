@@ -52,44 +52,79 @@
 <div class="row g-2 mb-2">
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Total Revenue (Range)</div>
-            <div class="kpi-value mt-1 text-success">{{ $currencySymbol }}{{ number_format($c['total_revenue'], 2) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Total Revenue (Range)</div>
+                    <div class="kpi-value mt-1 text-success">{{ $currencySymbol }}{{ number_format($c['total_revenue'], 2) }}</div>
+                </div>
+                <div class="kpi-icon bg-success-subtle text-success"><i class="bi bi-cash-stack"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Today's Revenue</div>
-            <div class="kpi-value mt-1">{{ $currencySymbol }}{{ number_format($c['todays_revenue'], 2) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Today's Revenue</div>
+                    <div class="kpi-value mt-1">{{ $currencySymbol }}{{ number_format($c['todays_revenue'], 2) }}</div>
+                </div>
+                <div class="kpi-icon bg-info-subtle text-info"><i class="bi bi-cash-coin"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Weekly Revenue</div>
-            <div class="kpi-value mt-1">{{ $currencySymbol }}{{ number_format($c['weekly_revenue'], 2) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Weekly Revenue</div>
+                    <div class="kpi-value mt-1">{{ $currencySymbol }}{{ number_format($c['weekly_revenue'], 2) }}</div>
+                </div>
+                <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-calendar-week"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-3">
         <div class="kpi-card">
-            <div class="kpi-label">Monthly Revenue</div>
-            <div class="kpi-value mt-1">{{ $currencySymbol }}{{ number_format($c['monthly_revenue'], 2) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Monthly Revenue</div>
+                    <div class="kpi-value mt-1">{{ $currencySymbol }}{{ number_format($c['monthly_revenue'], 2) }}</div>
+                </div>
+                <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-graph-up"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-4">
         <div class="kpi-card">
-            <div class="kpi-label">Total GST Collected</div>
-            <div class="kpi-value mt-1">{{ $currencySymbol }}{{ number_format($c['total_gst'], 2) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Total GST Collected</div>
+                    <div class="kpi-value mt-1">{{ $currencySymbol }}{{ number_format($c['total_gst'], 2) }}</div>
+                </div>
+                <div class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-receipt"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-6 col-md-4">
         <div class="kpi-card">
-            <div class="kpi-label">Total Discounts</div>
-            <div class="kpi-value mt-1 text-danger">{{ $currencySymbol }}{{ number_format($c['total_discounts'], 2) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Total Discounts</div>
+                    <div class="kpi-value mt-1 text-danger">{{ $currencySymbol }}{{ number_format($c['total_discounts'], 2) }}</div>
+                </div>
+                <div class="kpi-icon bg-danger-subtle text-danger"><i class="bi bi-tag"></i></div>
+            </div>
         </div>
     </div>
     <div class="col-12 col-md-4">
         <div class="kpi-card">
-            <div class="kpi-label">Average Order Value</div>
-            <div class="kpi-value mt-1 text-primary">{{ $currencySymbol }}{{ number_format($c['avg_order_value'], 2) }}</div>
+            <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                    <div class="kpi-label">Average Order Value</div>
+                    <div class="kpi-value mt-1 text-primary">{{ $currencySymbol }}{{ number_format($c['avg_order_value'], 2) }}</div>
+                </div>
+                <div class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-calculator"></i></div>
+            </div>
         </div>
     </div>
 </div>
