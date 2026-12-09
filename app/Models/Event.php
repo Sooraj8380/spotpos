@@ -2,11 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\PublicMedia;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class Event extends Model
@@ -127,11 +127,11 @@ class Event extends Model
 
     public function getQrCodeUrlAttribute(): ?string
     {
-        if (! $this->qr_code_path) {
+        $url = PublicMedia::url($this->qr_code_path);
+        if (! $url) {
             return null;
         }
 
-        $url = Storage::disk('public')->url($this->qr_code_path);
         $version = $this->updated_at?->timestamp;
 
         return $version ? "{$url}?v={$version}" : $url;

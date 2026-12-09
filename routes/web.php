@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\StallCounterController;
 use App\Http\Controllers\Admin\TokenController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\ShopController;
+use App\Support\PublicMedia;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
@@ -117,3 +118,19 @@ Route::prefix('admin')->middleware('prevent.back')->group(function (): void {
     });
 });
 
+Route::get('/media/{path}', fn (string $path) => PublicMedia::response($path))
+    ->where('path', '.*')
+    ->name('media.show');
+
+Route::get('/storage/{path}', fn (string $path) => PublicMedia::response($path))
+    ->where('path', '.*')
+    ->name('storage.fallback');
+
+Route::get('/clear-cache', function () {
+    Artisan::call('cache:clear');
+    Artisan::call('config:clear');
+    Artisan::call('route:clear');
+    Artisan::call('view:clear');
+
+    return "Cache Cleared!";
+});

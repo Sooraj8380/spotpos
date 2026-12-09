@@ -7,9 +7,8 @@ use App\Models\Event;
 use App\Models\Order;
 use App\Models\Product;
 use App\Services\SettingService;
+use App\Support\PublicMedia;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class ShopController extends Controller
@@ -187,14 +186,6 @@ class ShopController extends Controller
 
     private function resolveMediaUrl(?string $path): ?string
     {
-        if (! $path) {
-            return null;
-        }
-
-        if (Str::startsWith($path, ['http://', 'https://'])) {
-            return $path;
-        }
-
-        return Storage::disk('public')->url($path);
+        return PublicMedia::url($path);
     }
 }

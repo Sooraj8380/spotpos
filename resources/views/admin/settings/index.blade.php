@@ -94,7 +94,7 @@
                                     </div>
                                     @if (! empty($settings['shop_logo']))
                                         <div class="rounded border bg-light p-1 flex-shrink-0">
-                                            <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($settings['shop_logo']) }}" alt="Shop Logo" class="rounded d-block" style="height: 44px; width: 44px; object-fit: contain;">
+                                            <img src="{{ \App\Support\PublicMedia::url($settings['shop_logo']) }}" alt="Shop Logo" class="rounded d-block" style="height: 44px; width: 44px; object-fit: contain;">
                                         </div>
                                     @endif
                                 </div>
@@ -105,7 +105,7 @@
                                 <input type="file" name="shop_banner" accept="image/png,image/jpeg,image/webp" class="form-control form-control-sm">
                                 @if (! empty($settings['shop_banner']))
                                     <div class="mt-2">
-                                        <img src="{{ \Illuminate\Support\Facades\Storage::disk('public')->url($settings['shop_banner']) }}" alt="Shop Banner" class="rounded border w-100 object-fit-cover" style="height: 82px;">
+                                        <img src="{{ \App\Support\PublicMedia::url($settings['shop_banner']) }}" alt="Shop Banner" class="rounded border w-100 object-fit-cover" style="height: 82px;">
                                     </div>
                                 @endif
                             </div>
