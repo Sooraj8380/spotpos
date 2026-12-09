@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\Event;
 use App\Services\SettingService;
 use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Throwable;
@@ -34,6 +36,37 @@ class AppServiceProvider extends ServiceProvider
                 $view->with('appShopName', 'SpotPOS Admin');
                 $view->with('currencySymbol', '₹');
             }
+
+            $stallAutoPrintConfig = null;
+            try {
+                $user = Auth::user();
+                if ($user && method_exists($user, 'isStallHandler') && $user->isStallHandler()) {
+                    $accessibleIds = $user->accessibleEventIds(false);
+                    $sessionEventId = (int) session('active_stall_event_id', 0);
+                    $scopedEventId = ($sessionEventId > 0 && in_array($sessionEventId, $accessibleIds, true))
+                        ? $sessionEventId
+                        : ($user->accessibleEventIds(true)[0] ?? ($accessibleIds[0] ?? null));
+
+                    if ($scopedEventId) {
+                        $event = Event::query()->find($scopedEventId);
+                        if ($event && $event->printer_mode === Event::PRINTER_MODE_STALL_BROWSER && $event->printer_auto_print) {
+                            $stallAutoPrintConfig = [
+                                'event_id' => $event->id,
+                                'event_name' => $event->name,
+                                'event_code' => $event->code,
+                                'printer_name' => $event->printer_name ?: ($event->name . ' Counter'),
+                                'paper_width' => (int) ($event->printer_paper_width ?: 80),
+                                'queue_url' => route('admin.stall.print-queue', ['event_id' => $event->id]),
+                                'auto_print' => true,
+                            ];
+                        }
+                    }
+                }
+            } catch (Throwable) {
+                $stallAutoPrintConfig = null;
+            }
+
+            $view->with('stallAutoPrintConfig', $stallAutoPrintConfig);
         });
     }
 }

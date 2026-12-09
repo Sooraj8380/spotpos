@@ -71,12 +71,18 @@ class TokenController extends Controller
 
         if ($request->expectsJson() || $request->ajax()) {
             $order = $token->order;
+            $printerConfig = $order ? $this->printerService->resolvePrinterConfig($order) : ['paper_width' => 80];
+            $paperWidth = (int) ($printerConfig['paper_width'] ?? 80) <= 58 ? 58 : 80;
 
             return response()->json([
                 'id' => $token->id,
                 'token_number' => $token->token_number,
                 'issued_at' => $token->issued_at?->format('d M Y, h:i A'),
                 'currency' => (string) $this->settings->get('currency_symbol', '₹'),
+                'shop_name' => (string) $this->settings->get('shop_name', 'SpotPOS Cafe & Bistro'),
+                'paper_width' => $paperWidth,
+                'is_reprint' => ($token->printed_count ?? 0) > 0,
+                'receipt_url' => route('admin.tokens.receipt', $token),
                 'event' => $token->event ? [
                     'name' => $token->event->name,
                     'code' => $token->event->code,
@@ -88,9 +94,12 @@ class TokenController extends Controller
                     'url' => route('admin.orders.show', $order),
                     'customer_name' => $order->customer_name,
                     'customer_mobile' => $order->customer_mobile,
+                    'payment_status' => $order->payment_status,
                     'payment_status_label' => $order->paymentStatusLabel(),
                     'payment_badge_class' => $order->paymentStatusBadgeClass(),
+                    'total_products' => (int) $order->total_products,
                     'total_amount' => number_format((float) $order->total_amount, 2),
+                    'notes' => $order->notes,
                     'items' => $order->items->map(fn ($item) => [
                         'name' => $item->product_name,
                         'qty' => (int) $item->quantity,
@@ -115,11 +124,26 @@ class TokenController extends Controller
         return back()->with('success', "Token {$token->token_number} status updated.");
     }
 
-    public function print(Token $token): RedirectResponse
+    public function print(Request $request, Token $token): JsonResponse|RedirectResponse
     {
         $this->authorizeResourceEvent($token->event_id);
         $isReprint = $token->printed_count > 0;
         $job = $this->printerService->printTokenReceipt($token->order, $token, $isReprint, auth()->id());
+
+        if ($request->expectsJson()) {
+            $statusCode = $job->status === PrinterJob::STATUS_FAILED ? 422 : 200;
+
+            return response()->json([
+                'status' => $job->status,
+                'job_id' => $job->id,
+                'printer_name' => $job->printer_name,
+                'message' => match ($job->status) {
+                    PrinterJob::STATUS_FAILED => 'Thermal print failed: ' . $job->error_message,
+                    PrinterJob::STATUS_PENDING => "Token {$token->token_number} queued for stall print.",
+                    default => "Token {$token->token_number} printed directly to {$job->printer_name}.",
+                },
+            ], $statusCode);
+        }
 
         if ($job->status === PrinterJob::STATUS_FAILED) {
             return back()->with('warning', 'Thermal print failed: ' . $job->error_message);
@@ -129,18 +153,22 @@ class TokenController extends Controller
             return back()->with('success', "Token {$token->token_number} queued for Spot Counter auto-print.");
         }
 
-        return back()->with('success', "Token {$token->token_number} sent to thermal printer.");
+        return back()->with('success', "Token {$token->token_number} printed directly to {$job->printer_name}.");
     }
 
     public function previewReceipt(Token $token): View
     {
         $this->authorizeResourceEvent($token->event_id);
-        $token->load(['order.items', 'event']);
+        $token->load(['order.items', 'order.latestPayment', 'event']);
 
         return view('admin.tokens.receipt', [
             'token' => $token,
             'order' => $token->order,
             'shopName' => $this->settings->get('shop_name', 'SpotPOS Cafe & Bistro'),
+            'shopAddress' => $this->settings->get('shop_address', ''),
+            'shopPhone' => $this->settings->get('shop_contact_number', ''),
+            'currencySymbol' => $this->settings->get('currency_symbol', '₹'),
+            'printerConfig' => $this->printerService->resolvePrinterConfig($token->order),
         ]);
     }
 }

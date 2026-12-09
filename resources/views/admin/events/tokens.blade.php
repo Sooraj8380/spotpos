@@ -113,6 +113,20 @@
                             >
                                 <i class="bi bi-eye"></i>
                             </button>
+                            <form method="POST" action="{{ route('admin.tokens.print', $token) }}" class="d-inline">
+                                @csrf
+                                <button type="submit" class="btn btn-sm btn-icon btn-outline-success" title="Direct Print Token">
+                                    <i class="bi bi-printer"></i>
+                                </button>
+                            </form>
+                            <a
+                                href="{{ route('admin.tokens.receipt', ['token' => $token]) }}"
+                                target="_blank"
+                                class="btn btn-sm btn-icon btn-outline-secondary"
+                                title="Preview Token Ticket"
+                            >
+                                <i class="bi bi-ticket-perforated"></i>
+                            </a>
                         </td>
                     </tr>
                 @empty

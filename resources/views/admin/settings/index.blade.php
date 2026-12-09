@@ -174,22 +174,23 @@
                 </div>
                 <div class="saas-card-body">
                     <div class="row g-3">
-                        <div class="col-md-2">
+                        <div class="col-md-3">
                             <label class="form-label small fw-medium">Driver</label>
                             <select name="printer_driver" class="form-select">
+                                <option value="windows_usb" {{ ($settings['printer_driver'] ?? '') === 'windows_usb' ? 'selected' : '' }}>Direct Windows / USB (No Browser)</option>
+                                <option value="network" {{ ($settings['printer_driver'] ?? '') === 'network' ? 'selected' : '' }}>Network ESC/POS (IP:9100)</option>
                                 <option value="log" {{ ($settings['printer_driver'] ?? 'log') === 'log' ? 'selected' : '' }}>Log / Sandbox</option>
-                                <option value="network" {{ ($settings['printer_driver'] ?? '') === 'network' ? 'selected' : '' }}>Network ESC/POS</option>
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-medium">Printer Name</label>
-                            <input type="text" name="printer_name" value="{{ old('printer_name', $settings['printer_name'] ?? 'POS-80 Thermal') }}" class="form-control" required>
+                            <label class="form-label small fw-medium">Printer Name <span class="text-secondary fw-normal">(blank = Default)</span></label>
+                            <input type="text" name="printer_name" value="{{ old('printer_name', $settings['printer_name'] ?? 'POS-80C') }}" class="form-control" placeholder="e.g. POS-80C">
                         </div>
                         <div class="col-md-2">
                             <label class="form-label small fw-medium">Connection</label>
                             <select name="printer_connection" class="form-select">
+                                <option value="usb" {{ ($settings['printer_connection'] ?? '') === 'usb' ? 'selected' : '' }}>USB / Windows</option>
                                 <option value="network" {{ ($settings['printer_connection'] ?? 'network') === 'network' ? 'selected' : '' }}>LAN / TCP</option>
-                                <option value="usb" {{ ($settings['printer_connection'] ?? '') === 'usb' ? 'selected' : '' }}>USB</option>
                                 <option value="browser" {{ ($settings['printer_connection'] ?? '') === 'browser' ? 'selected' : '' }}>Browser Print</option>
                             </select>
                         </div>
@@ -201,8 +202,8 @@
                             <label class="form-label small fw-medium">Port</label>
                             <input type="number" name="printer_port" value="{{ old('printer_port', $settings['printer_port'] ?? '9100') }}" class="form-control" required>
                         </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-medium">Paper Width</label>
+                        <div class="col-md-1">
+                            <label class="form-label small fw-medium">Width</label>
                             <select name="printer_paper_width" class="form-select">
                                 <option value="80" {{ ($settings['printer_paper_width'] ?? '80') == '80' ? 'selected' : '' }}>80 mm</option>
                                 <option value="58" {{ ($settings['printer_paper_width'] ?? '') == '58' ? 'selected' : '' }}>58 mm</option>

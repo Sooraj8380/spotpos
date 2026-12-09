@@ -553,6 +553,8 @@ class OrderController extends Controller
 
         return view('admin.orders.receipt', [
             'order' => $order,
+            'printerConfig' => $this->printerService->resolvePrinterConfig($order),
+            'currencySymbol' => $this->settings->get('currency_symbol', '₹'),
             'shop' => [
                 'name' => $this->settings->get('shop_name', 'SpotPOS Cafe & Bistro'),
                 'address' => $this->settings->get('shop_address', ''),

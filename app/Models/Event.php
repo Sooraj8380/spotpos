@@ -13,14 +13,16 @@ class Event extends Model
 {
     use HasFactory;
 
+    public const PRINTER_MODE_WINDOWS_USB = 'windows_usb';
     public const PRINTER_MODE_STALL_BROWSER = 'stall_browser';
     public const PRINTER_MODE_NETWORK = 'network';
     public const PRINTER_MODE_LOG = 'log';
     public const PRINTER_MODE_INHERIT_GLOBAL = 'inherit_global';
 
     public const PRINTER_MODES = [
-        self::PRINTER_MODE_STALL_BROWSER => 'Spot Counter Browser Auto-Print (Pull Queue)',
+        self::PRINTER_MODE_WINDOWS_USB => 'Direct Windows / USB Printer (No Browser)',
         self::PRINTER_MODE_NETWORK => 'Direct Network Thermal Printer (IP:9100)',
+        self::PRINTER_MODE_STALL_BROWSER => 'Remote Stall Pull Queue (Agent / Browser)',
         self::PRINTER_MODE_LOG => 'Log Only (Testing / Dry Run)',
         self::PRINTER_MODE_INHERIT_GLOBAL => 'Inherit Global Printer Settings',
     ];

@@ -37,7 +37,7 @@ class EventRequest extends FormRequest
             'phone_number' => trim((string) $this->input('phone_number', '')),
             'details' => $details,
             'token_prefix' => $rawPrefix !== '' ? substr($rawPrefix, 0, 10) : null,
-            'printer_mode' => (string) $this->input('printer_mode', Event::PRINTER_MODE_STALL_BROWSER),
+            'printer_mode' => (string) $this->input('printer_mode', Event::PRINTER_MODE_WINDOWS_USB),
             'printer_name' => trim((string) $this->input('printer_name', '')) ?: null,
             'printer_ip' => trim((string) $this->input('printer_ip', '')) ?: null,
             'printer_port' => (int) ($this->input('printer_port') ?: 9100),

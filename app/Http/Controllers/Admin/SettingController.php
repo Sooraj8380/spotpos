@@ -44,8 +44,8 @@ class SettingController extends Controller
             'razorpay_webhook_secret' => ['nullable', 'string', 'max:200'],
 
             // Printer
-            'printer_driver' => ['required', 'in:log,network'],
-            'printer_name' => ['required', 'string', 'max:100'],
+            'printer_driver' => ['required', 'in:log,network,windows_usb'],
+            'printer_name' => ['nullable', 'string', 'max:100'],
             'printer_connection' => ['required', 'in:network,usb,browser'],
             'printer_ip' => ['nullable', 'required_if:printer_driver,network', 'ip', 'max:45'],
             'printer_port' => ['required', 'integer', 'min:1', 'max:65535'],

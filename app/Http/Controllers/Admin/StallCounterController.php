@@ -116,13 +116,15 @@ class StallCounterController extends Controller
         $printerJobs = PrinterJob::query()
             ->with(['token', 'order'])
             ->where('event_id', $eventId)
-            ->latest()
-            ->limit(12)
+            ->latest('updated_at')
+            ->limit(15)
             ->get()
             ->map(fn (PrinterJob $job) => [
                 'id' => $job->id,
+                'token_id' => $job->token_id,
                 'token_number' => $job->token?->token_number,
                 'order_number' => $job->order?->order_number,
+                'customer_name' => $job->order?->customer_name,
                 'job_type' => $job->job_type,
                 'dispatch_mode' => $job->dispatch_mode,
                 'status' => $job->status,
@@ -130,6 +132,9 @@ class StallCounterController extends Controller
                 'attempts' => $job->attempts,
                 'created_at' => $job->created_at?->format('h:i:s A'),
                 'printed_at' => $job->printed_at?->format('h:i:s A'),
+                'receipt_url' => $job->token_id
+                    ? route('admin.tokens.receipt', ['token' => $job->token_id, 'autoprint' => 1, 'reprint' => $job->job_type === PrinterJob::TYPE_REPRINT_TOKEN ? 1 : 0])
+                    : ($job->order_id ? route('admin.orders.receipt.preview', $job->order_id) : null),
                 'ack_url' => route('admin.stall.print-jobs.ack', $job),
                 'retry_url' => route('admin.stall.print-jobs.retry', $job),
             ]);
@@ -137,7 +142,8 @@ class StallCounterController extends Controller
         $pendingPrints = PrinterJob::query()
             ->where('event_id', $eventId)
             ->where('dispatch_mode', PrinterJob::DISPATCH_SPOT_PULL)
-            ->where('status', PrinterJob::STATUS_PENDING)
+            ->whereIn('status', [PrinterJob::STATUS_PENDING, PrinterJob::STATUS_PRINTING])
+            ->where('updated_at', '>=', now()->subHours(24))
             ->count();
 
         return response()->json([
@@ -148,6 +154,8 @@ class StallCounterController extends Controller
                 'place' => $event->place,
                 'is_active' => $event->is_active,
                 'printer_mode' => $event->printer_mode,
+                'printer_name' => $event->printer_name,
+                'printer_paper_width' => (int) ($event->printer_paper_width ?: 80),
                 'printer_auto_print' => (bool) $event->printer_auto_print,
             ] : null,
             'tokens' => $todayTokens,
@@ -169,21 +177,36 @@ class StallCounterController extends Controller
             return response()->json(['jobs' => []]);
         }
 
-        $claimed = DB::transaction(function () use ($eventId) {
+        $recentCutoff = now()->subHours(24);
+        $staleClaimCutoff = now()->subSeconds(45);
+
+        $claimed = DB::transaction(function () use ($eventId, $recentCutoff, $staleClaimCutoff) {
             $jobs = PrinterJob::query()
                 ->with(['token', 'order.items', 'event'])
                 ->where('event_id', $eventId)
                 ->where('dispatch_mode', PrinterJob::DISPATCH_SPOT_PULL)
-                ->where('status', PrinterJob::STATUS_PENDING)
+                ->where(function ($q) use ($recentCutoff, $staleClaimCutoff): void {
+                    $q->where(function ($pendingQ) use ($recentCutoff): void {
+                        $pendingQ->where('status', PrinterJob::STATUS_PENDING)
+                            ->where('updated_at', '>=', $recentCutoff);
+                    })->orWhere(function ($staleQ) use ($staleClaimCutoff): void {
+                        $staleQ->where('status', PrinterJob::STATUS_PRINTING)
+                            ->whereNotNull('claimed_at')
+                            ->where('claimed_at', '<=', $staleClaimCutoff)
+                            ->where('attempts', '<', 3);
+                    });
+                })
                 ->orderBy('id')
                 ->limit(5)
                 ->lockForUpdate()
                 ->get();
 
             foreach ($jobs as $job) {
+                $isReclaim = $job->status === PrinterJob::STATUS_PRINTING;
                 $job->update([
                     'status' => PrinterJob::STATUS_PRINTING,
                     'claimed_at' => now(),
+                    'attempts' => $isReclaim ? ((int) $job->attempts + 1) : max(1, (int) $job->attempts),
                 ]);
             }
 
@@ -191,17 +214,23 @@ class StallCounterController extends Controller
         });
 
         $payload = $claimed->map(function (PrinterJob $job): array {
+            $isReprint = in_array($job->job_type, [PrinterJob::TYPE_REPRINT_TOKEN, PrinterJob::TYPE_REPRINT_ORDER], true);
+
             return [
                 'id' => $job->id,
                 'event_id' => $job->event_id,
                 'event_name' => $job->event?->name,
                 'event_place' => $job->event?->place,
+                'printer_name' => $job->printer_name,
+                'paper_width' => (int) ($job->event?->printer_paper_width ?: 80),
+                'attempts' => (int) $job->attempts,
                 'token_id' => $job->token_id,
                 'token_number' => $job->token?->token_number,
                 'order_number' => $job->order?->order_number,
                 'customer_name' => $job->order?->customer_name,
+                'total_amount' => $job->order ? number_format((float) $job->order->total_amount, 2) : null,
                 'receipt_url' => $job->token_id
-                    ? route('admin.tokens.receipt', ['token' => $job->token_id, 'autoprint' => 1])
+                    ? route('admin.tokens.receipt', ['token' => $job->token_id, 'reprint' => $isReprint ? 1 : 0])
                     : ($job->order_id ? route('admin.orders.receipt.preview', $job->order_id) : null),
                 'ack_url' => route('admin.stall.print-jobs.ack', $job),
                 'items' => $job->order?->items?->map(fn ($i) => [

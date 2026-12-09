@@ -863,3 +863,237 @@ body {
     width: 0%;
     transition: width 0.2s ease, background-color 0.2s ease;
 }
+
+/* Thermal Token Preview Modal (matches thermal print receipt layout) */
+.thermal-preview-stage {
+    background: #f1f5f9;
+}
+
+.thermal-ticket-preview {
+    width: 72mm;
+    max-width: 100%;
+    margin: 2px auto;
+    background: #fff;
+    padding: 3mm 2mm 11mm;
+    font-family: 'Consolas', 'Courier New', 'Segoe UI', monospace;
+    font-size: 12px;
+    line-height: 1.35;
+    color: #000;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08);
+}
+
+.thermal-ticket-preview.is-58mm {
+    width: 48mm;
+    padding: 2.5mm 1.5mm 9mm;
+    font-size: 11px;
+}
+
+.thermal-ticket-preview .center {
+    text-align: center;
+}
+
+.thermal-ticket-preview .bold {
+    font-weight: 700;
+}
+
+.thermal-ticket-preview .shop-name {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    line-height: 1.25;
+}
+
+.thermal-ticket-preview.is-58mm .shop-name {
+    font-size: 13px;
+}
+
+.thermal-ticket-preview .stall-name {
+    font-size: 12px;
+    font-weight: 700;
+    margin-top: 2px;
+}
+
+.thermal-ticket-preview.is-58mm .stall-name {
+    font-size: 11px;
+}
+
+.thermal-ticket-preview .stall-sub {
+    font-size: 11px;
+    margin-top: 1px;
+}
+
+.thermal-ticket-preview.is-58mm .stall-sub {
+    font-size: 10px;
+}
+
+.thermal-ticket-preview .divider {
+    border-top: 1px dashed #000;
+    margin: 6px 0;
+}
+
+.thermal-ticket-preview .token-label {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.4px;
+    margin-top: 2px;
+}
+
+.thermal-ticket-preview.is-58mm .token-label {
+    font-size: 10px;
+}
+
+.thermal-ticket-preview .token-box {
+    border: 2px solid #000;
+    padding: 7px 6px;
+    margin: 5px 0;
+    text-align: center;
+    font-size: 30px;
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: 1px;
+    word-break: break-word;
+}
+
+.thermal-ticket-preview.is-58mm .token-box {
+    padding: 5px 4px;
+    font-size: 24px;
+}
+
+.thermal-ticket-preview .reprint-tag {
+    display: inline-block;
+    border: 1px solid #000;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    margin-bottom: 4px;
+}
+
+.thermal-ticket-preview table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+.thermal-ticket-preview .meta-table td {
+    padding: 1.5px 0;
+    vertical-align: top;
+    font-size: 11.5px;
+    color: #000;
+}
+
+.thermal-ticket-preview.is-58mm .meta-table td {
+    font-size: 10.5px;
+}
+
+.thermal-ticket-preview .meta-label {
+    width: 20mm;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.thermal-ticket-preview.is-58mm .meta-label {
+    width: 16mm;
+}
+
+.thermal-ticket-preview .meta-sep {
+    width: 3mm;
+    text-align: center;
+    font-weight: 700;
+}
+
+.thermal-ticket-preview .meta-val {
+    word-break: break-word;
+}
+
+.thermal-ticket-preview .items-table th {
+    padding: 3px 0;
+    font-size: 11px;
+    font-weight: 700;
+    border-top: 1px dashed #000;
+    border-bottom: 1px dashed #000;
+    text-align: left;
+    color: #000;
+    background: transparent;
+}
+
+.thermal-ticket-preview.is-58mm .items-table th {
+    font-size: 10px;
+}
+
+.thermal-ticket-preview .items-table th.qty-col {
+    text-align: right;
+    width: 13mm;
+}
+
+.thermal-ticket-preview.is-58mm .items-table th.qty-col {
+    width: 11mm;
+}
+
+.thermal-ticket-preview .items-table td {
+    padding: 3px 0;
+    vertical-align: top;
+    font-size: 12px;
+    color: #000;
+}
+
+.thermal-ticket-preview.is-58mm .items-table td {
+    font-size: 11px;
+}
+
+.thermal-ticket-preview .items-table td.item-name {
+    padding-right: 4px;
+    word-break: break-word;
+}
+
+.thermal-ticket-preview .items-table td.qty-col {
+    text-align: right;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.thermal-ticket-preview .summary-table td {
+    padding: 2px 0;
+    font-size: 12px;
+    color: #000;
+}
+
+.thermal-ticket-preview.is-58mm .summary-table td {
+    font-size: 11px;
+}
+
+.thermal-ticket-preview .summary-table td.right {
+    text-align: right;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.thermal-ticket-preview .notes-box {
+    margin-top: 4px;
+    padding: 3px 4px;
+    border: 1px dashed #000;
+    font-size: 11px;
+    word-break: break-word;
+}
+
+.thermal-ticket-preview.is-58mm .notes-box {
+    font-size: 10px;
+}
+
+.thermal-ticket-preview .footer-msg {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    margin-top: 4px;
+}
+
+.thermal-ticket-preview .footer-thanks {
+    text-align: center;
+    font-size: 11px;
+    margin-top: 3px;
+    padding-bottom: 2mm;
+}
+
+.thermal-ticket-preview.is-58mm .footer-msg,
+.thermal-ticket-preview.is-58mm .footer-thanks {
+    font-size: 10px;
+}

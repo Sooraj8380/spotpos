@@ -53,9 +53,56 @@
         </div>
     </div>
 
+    <!-- Stall Auto-Print Station Strip -->
+    @php
+        $isBrowserAutoPrint = $currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_STALL_BROWSER && $currentEvent->printer_auto_print;
+        $isDirectPrinter = in_array($currentEvent->printer_mode, [\App\Models\Event::PRINTER_MODE_WINDOWS_USB, \App\Models\Event::PRINTER_MODE_NETWORK], true);
+        $paperMm = (int) ($currentEvent->printer_paper_width ?: 80);
+    @endphp
+    <div class="saas-card mb-2">
+        <div class="saas-card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="badge-soft {{ ($isBrowserAutoPrint || $isDirectPrinter) ? 'badge-soft-success' : 'badge-soft-secondary' }}" id="counterPrintStatusBadge">
+                    <i class="bi bi-printer-fill me-1"></i>
+                    @if ($currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_WINDOWS_USB)
+                        {{ $currentEvent->printer_auto_print ? 'Direct USB Auto-Print (No Browser)' : 'Direct USB Printer (Manual)' }}
+                    @elseif ($currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_NETWORK)
+                        {{ $currentEvent->printer_auto_print ? 'Direct Network Auto-Print' : 'Direct Network Printer' }}
+                    @elseif ($isBrowserAutoPrint)
+                        Pull Queue Auto-Print Ready
+                    @else
+                        {{ \App\Models\Event::PRINTER_MODES[$currentEvent->printer_mode] ?? 'Printer Configured' }}
+                    @endif
+                </span>
+                <span class="small text-secondary">
+                    <strong class="text-dark">{{ $currentEvent->printer_name ?: ($currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_WINDOWS_USB ? 'Windows Default Printer' : ($currentEvent->name . ' Counter')) }}</strong>
+                    &bull; {{ $paperMm }}mm Thermal
+                </span>
+                <span class="badge-soft badge-soft-warning d-none" id="counterPendingPrintsBadge">0 Pending</span>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                @if ($isBrowserAutoPrint)
+                    <div class="form-check form-switch mb-0 me-1">
+                        <input class="form-check-input" type="checkbox" id="counterAutoPrintToggle" checked>
+                        <label class="form-check-label small fw-medium" for="counterAutoPrintToggle">Browser Pull Active</label>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-success" id="pollPrintQueueBtn">
+                        <i class="bi bi-printer me-1"></i> Check Queue
+                    </button>
+                @endif
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#silentPrintHelpModal">
+                    <i class="bi bi-gear me-1"></i> Direct Print Setup
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- KPI Row -->
-    @php($summary = $eventSummary ?? [])
-    @php($topProduct = ($summary['best_selling_products'][0] ?? null))
+    @php
+        $summary = $eventSummary ?? [];
+        $topProduct = $summary['best_selling_products'][0] ?? null;
+    @endphp
     <div class="row g-2 mb-2">
         <div class="col-6 col-md-4 col-xl-3">
             <div class="kpi-card">
@@ -184,7 +231,9 @@
                     <div class="small text-secondary fw-medium mb-2">Payment Status Overview</div>
                     <div class="row g-2">
                         @foreach (\App\Models\Order::PAYMENT_STATUSES as $statusKey => $statusLabel)
-                            @php($cnt = $summary['payment_status_overview'][$statusKey] ?? 0)
+                            @php
+                                $cnt = $summary['payment_status_overview'][$statusKey] ?? 0;
+                            @endphp
                             <div class="col-6">
                                 <div class="border rounded-3 p-2 px-3 d-flex justify-content-between align-items-center bg-light-subtle">
                                     <span class="small fw-medium text-secondary">{{ $statusLabel }}</span>
@@ -236,6 +285,63 @@
         </div>
     </div>
 
+    <!-- Live Tokens & Print Job Queue -->
+    <div class="row g-2 mt-2">
+        <div class="col-lg-7">
+            <div class="saas-card h-100">
+                <div class="saas-card-header">
+                    <div>
+                        <h3 class="h6 fw-bold mb-0"><i class="bi bi-ticket-perforated me-1 text-primary"></i> Today's Live Tokens</h3>
+                        <div class="text-secondary" style="font-size: 0.76rem;">New paid orders appear automatically and queue for thermal printing.</div>
+                    </div>
+                    <a href="{{ route('admin.tokens.index', ['event_id' => $currentEvent->id]) }}" class="small text-decoration-none fw-medium">All Tokens</a>
+                </div>
+                <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                    <table class="table table-hover mb-0">
+                        <thead class="sticky-top bg-white">
+                            <tr>
+                                <th>Token</th>
+                                <th>Order &amp; Customer</th>
+                                <th>Items</th>
+                                <th>Print Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="liveTokensBody">
+                            <tr><td colspan="5" class="text-center text-secondary py-4">Loading today's tokens...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="saas-card h-100">
+                <div class="saas-card-header">
+                    <div>
+                        <h3 class="h6 fw-bold mb-0"><i class="bi bi-printer me-1 text-primary"></i> Print Job Queue</h3>
+                        <div class="text-secondary" style="font-size: 0.76rem;">Recent token print dispatches for {{ $currentEvent->name }}.</div>
+                    </div>
+                </div>
+                <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                    <table class="table table-hover mb-0">
+                        <thead class="sticky-top bg-white">
+                            <tr>
+                                <th>Token</th>
+                                <th>Status</th>
+                                <th>Time</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="printJobsBody">
+                            <tr><td colspan="4" class="text-center text-secondary py-4">Loading print queue...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Stall Menu Products & Stock Availability -->
     <div class="saas-card mt-2">
         <div class="saas-card-header flex-wrap gap-2">
@@ -260,7 +366,9 @@
                 </thead>
                 <tbody>
                     @forelse ($eventProducts as $product)
-                        @php($isEventInStock = ($product->pivot->stock_status ?? \App\Models\Product::STOCK_IN_STOCK) === \App\Models\Product::STOCK_IN_STOCK)
+                        @php
+                            $isEventInStock = ($product->pivot->stock_status ?? \App\Models\Product::STOCK_IN_STOCK) === \App\Models\Product::STOCK_IN_STOCK;
+                        @endphp
                         <tr>
                             <td class="fw-medium">{{ $product->name }}</td>
                             <td>{{ $currencySymbol }}{{ number_format((float) $product->price, 2) }}</td>
@@ -292,16 +400,77 @@
         </div>
     </div>
 @endif
+
+@if ($currentEvent)
+<!-- Silent Print Setup Modal -->
+<div class="modal fade" id="silentPrintHelpModal" tabindex="-1" aria-labelledby="silentPrintHelpModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow">
+            <div class="modal-header border-bottom">
+                <h5 class="modal-title h6 fw-bold" id="silentPrintHelpModalLabel">
+                    <i class="bi bi-printer me-1 text-primary"></i> Direct Stall Print Setup (No Browser Required)
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body small">
+                <p class="text-secondary mb-2">
+                    Configure automatic token printing for <strong>{{ $currentEvent->name }}</strong> without keeping a browser print dialog open:
+                </p>
+                <ol class="ps-3 mb-3 d-flex flex-column gap-2">
+                    <li>
+                        <strong>Direct Windows / USB Printer (Local PC or LAN Shared Printer):</strong>
+                        In <a href="{{ route('admin.events.edit', $currentEvent) }}">Edit Event</a>, set <em>Stall Printer Mode</em> to
+                        <strong>Direct Windows / USB Printer (No Browser)</strong>. Leave Printer Name blank to use the Windows Default Printer (e.g. <code>POS-80C</code>) or enter a shared path like <code>\\STALL-PC\POS-80C</code>. Every verified order prints raw ESC/POS directly on order placement.
+                    </li>
+                    <li>
+                        <strong>Remote Server + Separate Stall USB PC (Headless Background Agent):</strong>
+                        Set <em>Stall Printer Mode</em> to <strong>Remote Stall Pull Queue</strong> and run
+                        <code>scripts\launch-stall-print-agent.bat</code> on the stall PC. It silently pulls raw ESC/POS tokens over API and sends them straight to <code>POS-80C</code> with no browser open.
+                    </li>
+                </ol>
+                <div class="alert alert-light border py-2 mb-0">
+                    <strong>Paper Roll:</strong> Configured for <strong>{{ $paperMm }}mm</strong> thermal ESC/POS alignment.
+                </div>
+            </div>
+            <div class="modal-footer border-top">
+                <button type="button" class="btn btn-sm btn-primary" data-bs-dismiss="modal">Got It</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 @endsection
 
 @push('scripts')
 @if ($currentEvent)
+@php
+    $counterEventConfig = [
+        'event_id' => $currentEvent->id,
+        'event_name' => $currentEvent->name,
+        'event_code' => $currentEvent->code,
+        'printer_name' => $currentEvent->printer_name ?: ($currentEvent->name . ' Counter'),
+        'paper_width' => (int) ($currentEvent->printer_paper_width ?: 80),
+        'queue_url' => route('admin.stall.print-queue', ['event_id' => $currentEvent->id]),
+        'auto_print' => $currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_STALL_BROWSER && (bool) $currentEvent->printer_auto_print,
+    ];
+    $counterFeedUrl = route('admin.stall.feed', ['event_id' => $currentEvent->id]);
+    $counterQueueUrl = route('admin.stall.print-queue', ['event_id' => $currentEvent->id]);
+    $counterPaymentStatusKeys = array_keys(\App\Models\Order::PAYMENT_STATUSES);
+@endphp
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    const feedUrl = @json(route('admin.stall.feed', ['event_id' => $currentEvent->id]));
+    const feedUrl = @json($counterFeedUrl);
+    const queueUrl = @json($counterQueueUrl);
+    const eventConfig = @json($counterEventConfig);
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
     const currencySymbol = @json($currencySymbol);
-    const paymentStatuses = @json(array_keys(\App\Models\Order::PAYMENT_STATUSES));
+    const paymentStatuses = @json($counterPaymentStatusKeys);
     const bestSellingBody = document.getElementById('bestSellingBody');
+    const liveTokensBody = document.getElementById('liveTokensBody');
+    const printJobsBody = document.getElementById('printJobsBody');
+    const autoPrintToggle = document.getElementById('counterAutoPrintToggle');
+    const printStatusBadge = document.getElementById('counterPrintStatusBadge');
+    const pendingPrintsBadge = document.getElementById('counterPendingPrintsBadge');
 
     function esc(str) {
         return String(str ?? '').replace(/[&<>"']/g, function (m) {
@@ -315,6 +484,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function fmtMoney(n) {
         return currencySymbol + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function jobBadgeClass(status) {
+        if (status === 'success') return 'badge-soft-success';
+        if (status === 'failed') return 'badge-soft-danger';
+        if (status === 'pending' || status === 'printing') return 'badge-soft-warning';
+        return 'badge-soft-secondary';
+    }
+
+    function jobStatusLabel(status) {
+        if (status === 'success') return 'Printed';
+        if (status === 'failed') return 'Failed';
+        if (status === 'printing') return 'Printing';
+        if (status === 'pending') return 'Pending';
+        return status || 'Unknown';
     }
 
     function renderSummary(summary) {
@@ -358,6 +542,102 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    function renderLiveTokens(tokens) {
+        if (!liveTokensBody) return;
+        const list = Array.isArray(tokens) ? tokens : [];
+        if (!list.length) {
+            liveTokensBody.innerHTML = '<tr><td colspan="5" class="text-center text-secondary py-4">No tokens issued today for this stall yet.</td></tr>';
+            return;
+        }
+
+        liveTokensBody.innerHTML = list.map(function (t) {
+            const itemsSummary = (t.items || []).map(function (i) {
+                return esc(i.name) + ' x' + fmtInt(i.qty);
+            }).join(', ');
+            const printBadge = Number(t.printed_count || 0) > 0
+                ? `<span class="badge-soft badge-soft-success"><i class="bi bi-check2 me-1"></i>Printed (${fmtInt(t.printed_count)})</span>`
+                : `<span class="badge-soft badge-soft-warning">Not Printed</span>`;
+
+            return `
+                <tr>
+                    <td>
+                        <button type="button" class="btn btn-link p-0 fw-bold text-primary text-decoration-none" data-token-url="${esc(t.show_url)}" data-token-number="${esc(t.token_number)}">
+                            ${esc(t.token_number)}
+                        </button>
+                        <div class="text-secondary" style="font-size: 0.72rem;">${esc(t.issued_at || '')}</div>
+                    </td>
+                    <td>
+                        <div class="fw-semibold small">${esc(t.order_number || '')}</div>
+                        <div class="text-secondary" style="font-size: 0.74rem;">${esc(t.customer_name || '')}</div>
+                    </td>
+                    <td class="small" style="max-width: 210px;">
+                        <div class="text-truncate" title="${esc(itemsSummary)}">${itemsSummary || '—'}</div>
+                        <div class="text-secondary" style="font-size: 0.72rem;">${esc(currencySymbol + (t.total_amount || '0.00'))}</div>
+                    </td>
+                    <td>${printBadge}</td>
+                    <td class="text-end text-nowrap">
+                        <button type="button" class="btn btn-sm btn-outline-primary js-print-token-now" data-print-url="${esc(t.print_url)}" data-receipt-url="${esc(t.receipt_url)}" data-token-label="${esc(t.token_number)}" title="Print Token Receipt">
+                            <i class="bi bi-printer me-1"></i>Print
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
+    function renderPrintJobs(jobs, pendingCount) {
+        if (pendingPrintsBadge) {
+            const count = Number(pendingCount || 0);
+            pendingPrintsBadge.textContent = count + ' Pending';
+            pendingPrintsBadge.classList.toggle('d-none', count <= 0);
+        }
+
+        if (!printJobsBody) return;
+        const list = Array.isArray(jobs) ? jobs : [];
+        if (!list.length) {
+            printJobsBody.innerHTML = '<tr><td colspan="4" class="text-center text-secondary py-4">No print jobs queued yet for this stall.</td></tr>';
+            return;
+        }
+
+        printJobsBody.innerHTML = list.map(function (job) {
+            const tokenLabel = job.token_number || job.order_number || ('#' + job.id);
+            const timeText = job.printed_at || job.created_at || '';
+            const actionButtons = [];
+
+            if (job.receipt_url) {
+                actionButtons.push(`
+                    <button type="button" class="btn btn-sm btn-outline-primary js-job-print-now" data-receipt-url="${esc(job.receipt_url)}" data-ack-url="${esc(job.ack_url)}" data-token-label="${esc(tokenLabel)}" title="Print Now on This PC">
+                        <i class="bi bi-printer"></i>
+                    </button>
+                `);
+            }
+            if (job.status === 'failed' || job.status === 'printing') {
+                actionButtons.push(`
+                    <button type="button" class="btn btn-sm btn-outline-secondary js-job-retry" data-retry-url="${esc(job.retry_url)}" title="Re-queue for Auto-Print">
+                        <i class="bi bi-arrow-repeat"></i>
+                    </button>
+                `);
+            }
+
+            return `
+                <tr>
+                    <td>
+                        <div class="fw-semibold small">${esc(tokenLabel)}</div>
+                        <div class="text-secondary" style="font-size: 0.72rem;">${esc(job.order_number || '')}</div>
+                    </td>
+                    <td>
+                        <span class="badge-soft ${jobBadgeClass(job.status)}">${esc(jobStatusLabel(job.status))}</span>
+                        ${job.error_message ? `<div class="text-danger text-truncate" style="max-width: 130px; font-size: 0.7rem;" title="${esc(job.error_message)}">${esc(job.error_message)}</div>` : ''}
+                    </td>
+                    <td class="small text-secondary">${esc(timeText)}</td>
+                    <td class="text-end text-nowrap">
+                        <div class="d-inline-flex gap-1">${actionButtons.join('')}</div>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+
     async function loadFeed() {
         try {
             const res = await fetch(feedUrl, { headers: { 'Accept': 'application/json' } });
@@ -368,13 +648,118 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('kpiPaidToday').textContent = fmtInt(data.counts.paid_today);
 
             renderSummary(data.summary);
+            renderLiveTokens(data.tokens);
+            renderPrintJobs(data.printer_jobs, data.counts.pending_prints);
         } catch (e) {
             // Silent retry on next poll
         }
     }
 
+    if (window.SpotPosAutoPrinter && eventConfig.auto_print) {
+        if (autoPrintToggle) {
+            autoPrintToggle.checked = window.SpotPosAutoPrinter.isEnabled(eventConfig.event_id);
+            autoPrintToggle.addEventListener('change', function () {
+                window.SpotPosAutoPrinter.setEnabled(autoPrintToggle.checked, eventConfig.event_id);
+            });
+        }
+        window.SpotPosAutoPrinter.configure(eventConfig);
+    }
+
+    window.addEventListener('spotpos:autoprint-state', function (e) {
+        if (!printStatusBadge || !eventConfig.auto_print) return;
+        const state = e.detail?.state;
+        const label = e.detail?.label || 'Auto-Print Ready';
+        const badgeClass = state === 'printing' ? 'badge-soft-primary'
+            : state === 'error' ? 'badge-soft-danger'
+            : state === 'paused' ? 'badge-soft-secondary'
+            : state === 'standby' ? 'badge-soft-info'
+            : 'badge-soft-success';
+        printStatusBadge.className = 'badge-soft ' + badgeClass;
+        printStatusBadge.innerHTML = '<i class="bi bi-printer-fill me-1"></i> ' + esc(label);
+    });
+
+    window.addEventListener('spotpos:print-job-updated', function () {
+        loadFeed();
+    });
+
     document.getElementById('refreshFeedBtn')?.addEventListener('click', function () {
         loadFeed();
+        window.SpotPosAutoPrinter?.pollNow();
+    });
+
+    document.getElementById('pollPrintQueueBtn')?.addEventListener('click', function () {
+        window.SpotPosAutoPrinter?.pollNow();
+    });
+
+    document.addEventListener('click', async function (e) {
+        const tokenBtn = e.target.closest('.js-print-token-now');
+        if (tokenBtn) {
+            const printUrl = tokenBtn.getAttribute('data-print-url');
+            const receiptUrl = tokenBtn.getAttribute('data-receipt-url');
+            const label = tokenBtn.getAttribute('data-token-label');
+
+            if (!eventConfig.auto_print && printUrl) {
+                tokenBtn.disabled = true;
+                try {
+                    const res = await fetch(printUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken,
+                        },
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (window.SpotPosAutoPrinter && typeof window.SpotPosAutoPrinter.showToast === 'function') {
+                        window.SpotPosAutoPrinter.showToast(data.message || (res.ok ? ('Printed ' + label) : 'Print failed'), res.ok ? 'success' : 'danger');
+                    }
+                    loadFeed();
+                } finally {
+                    tokenBtn.disabled = false;
+                }
+                return;
+            }
+
+            if (window.SpotPosAutoPrinter) {
+                await window.SpotPosAutoPrinter.printUrlNow(receiptUrl, label);
+            }
+            return;
+        }
+
+        const jobPrintBtn = e.target.closest('.js-job-print-now');
+        if (jobPrintBtn && window.SpotPosAutoPrinter) {
+            const url = jobPrintBtn.getAttribute('data-receipt-url');
+            const ackUrl = jobPrintBtn.getAttribute('data-ack-url');
+            const label = jobPrintBtn.getAttribute('data-token-label');
+            await window.SpotPosAutoPrinter.printUrlNow(url, label);
+            if (ackUrl) {
+                await fetch(ackUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                    body: JSON.stringify({ status: 'success' }),
+                });
+                loadFeed();
+            }
+            return;
+        }
+
+        const retryBtn = e.target.closest('.js-job-retry');
+        if (retryBtn) {
+            const retryUrl = retryBtn.getAttribute('data-retry-url');
+            if (!retryUrl) return;
+            await fetch(retryUrl, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+            });
+            loadFeed();
+            window.SpotPosAutoPrinter?.pollNow();
+        }
     });
 
     loadFeed();

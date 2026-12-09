@@ -105,6 +105,10 @@
             </div>
 
             <div class="d-flex align-items-center gap-3">
+                <div id="autoPrintTopbarPill" class="d-none align-items-center gap-2 px-2 py-1 rounded-pill border bg-light small" title="Stall Auto-Print Status">
+                    <span class="rounded-circle bg-success d-inline-block" id="autoPrintTopbarDot" style="width: 8px; height: 8px;"></span>
+                    <span class="fw-semibold text-dark" id="autoPrintTopbarText" style="font-size: 0.74rem;">Auto-Print Ready</span>
+                </div>
                 <div class="dropdown">
                     <button class="btn btn-light border rounded-pill d-flex align-items-center gap-2 py-1 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                         <span class="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-bold" style="width: 28px; height: 28px; font-size: 0.78rem;">
@@ -224,6 +228,7 @@
     @endif
 </div>
 
+<div id="spotposAutoPrintBootstrap" class="d-none" data-config='@json($stallAutoPrintConfig ?? null)'></div>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <script src="{{ asset('js/admin.js') }}?v={{ filemtime(public_path('js/admin.js')) }}"></script>

@@ -69,17 +69,30 @@
                         <i class="bi bi-ticket-perforated me-1"></i>Issued Token
                     </div>
                     @if ($order->token)
-                        <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
+                        <div class="d-flex align-items-center justify-content-between gap-2 mt-1 flex-wrap">
                             <span class="fs-5 fw-bold text-primary lh-1">{{ $order->token->token_number }}</span>
-                            <button
-                                type="button"
-                                class="btn btn-sm btn-outline-primary py-1 px-2"
-                                style="font-size: 0.76rem;"
-                                data-token-url="{{ route('admin.tokens.show', $order->token) }}"
-                                data-token-number="{{ $order->token->token_number }}"
-                            >
-                                Token Details
-                            </button>
+                            <div class="d-flex align-items-center gap-1">
+                                <button
+                                    type="button"
+                                    class="btn btn-sm btn-outline-primary py-1 px-2"
+                                    style="font-size: 0.76rem;"
+                                    data-token-url="{{ route('admin.tokens.show', $order->token) }}"
+                                    data-token-number="{{ $order->token->token_number }}"
+                                >
+                                    Details
+                                </button>
+                                <form method="POST" action="{{ route('admin.tokens.print', $order->token) }}" class="d-inline">
+                                    @csrf
+                                    <button
+                                        type="submit"
+                                        class="btn btn-sm btn-outline-success py-1 px-2"
+                                        style="font-size: 0.76rem;"
+                                        title="Direct Print Token"
+                                    >
+                                        <i class="bi bi-printer"></i>
+                                    </button>
+                                </form>
+                            </div>
                         </div>
                     @else
                         <div class="text-secondary small">Generated automatically upon payment verification.</div>

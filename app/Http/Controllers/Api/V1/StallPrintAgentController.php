@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1;
+
+use App\Http\Controllers\Controller;
+use App\Models\Event;
+use App\Models\PrinterJob;
+use App\Models\Token;
+use App\Services\SettingService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class StallPrintAgentController extends Controller
+{
+    public function __construct(private readonly SettingService $settings)
+    {
+    }
+
+    public function queue(Request $request): JsonResponse
+    {
+        $this->authorizeAgent($request);
+
+        $eventCode = trim((string) $request->query('event', ''));
+        if ($eventCode === '') {
+            return response()->json(['message' => 'Event code is required.'], 422);
+        }
+
+        $event = Event::query()->where('code', $eventCode)->first();
+        if (! $event) {
+            return response()->json(['message' => 'Event not found.'], 404);
+        }
+
+        $recentCutoff = now()->subHours(24);
+        $staleClaimCutoff = now()->subSeconds(45);
+
+        $claimed = DB::transaction(function () use ($event, $recentCutoff, $staleClaimCutoff) {
+            $jobs = PrinterJob::query()
+                ->with(['token', 'order'])
+                ->where('event_id', $event->id)
+                ->where('dispatch_mode', PrinterJob::DISPATCH_SPOT_PULL)
+                ->where(function ($q) use ($recentCutoff, $staleClaimCutoff): void {
+                    $q->where(function ($pendingQ) use ($recentCutoff): void {
+                        $pendingQ->where('status', PrinterJob::STATUS_PENDING)
+                            ->where('updated_at', '>=', $recentCutoff);
+                    })->orWhere(function ($staleQ) use ($staleClaimCutoff): void {
+                        $staleQ->where('status', PrinterJob::STATUS_PRINTING)
+                            ->whereNotNull('claimed_at')
+                            ->where('claimed_at', '<=', $staleClaimCutoff)
+                            ->where('attempts', '<', 3);
+                    });
+                })
+                ->orderBy('id')
+                ->limit(5)
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($jobs as $job) {
+                $isReclaim = $job->status === PrinterJob::STATUS_PRINTING;
+                $job->update([
+                    'status' => PrinterJob::STATUS_PRINTING,
+                    'claimed_at' => now(),
+                    'attempts' => $isReclaim ? ((int) $job->attempts + 1) : max(1, (int) $job->attempts),
+                ]);
+            }
+
+            return $jobs;
+        });
+
+        $payload = $claimed->map(function (PrinterJob $job) use ($event): array {
+            return [
+                'id' => $job->id,
+                'event_code' => $event->code,
+                'token_number' => $job->token?->token_number,
+                'order_number' => $job->order?->order_number,
+                'printer_name' => (string) ($event->printer_name ?? ''),
+                'paper_width' => (int) ($event->printer_paper_width ?: 80),
+                'payload_base64' => base64_encode((string) $job->payload),
+                'ack_url' => url("/api/v1/stall-print/jobs/{$job->id}/ack"),
+            ];
+        })->values();
+
+        return response()->json(['jobs' => $payload]);
+    }
+
+    public function ack(Request $request, PrinterJob $printerJob): JsonResponse
+    {
+        $this->authorizeAgent($request);
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:success,failed'],
+            'error_message' => ['nullable', 'string', 'max:500'],
+            'printer_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $updated = DB::transaction(function () use ($printerJob, $validated): PrinterJob {
+            $locked = PrinterJob::query()->whereKey($printerJob->id)->lockForUpdate()->firstOrFail();
+            $wasSuccess = $locked->status === PrinterJob::STATUS_SUCCESS;
+
+            if ($validated['status'] === 'success') {
+                $locked->update([
+                    'printer_name' => ! empty($validated['printer_name']) ? $validated['printer_name'] : $locked->printer_name,
+                    'status' => PrinterJob::STATUS_SUCCESS,
+                    'printed_at' => now(),
+                    'error_message' => null,
+                ]);
+
+                if (
+                    ! $wasSuccess
+                    && $locked->token_id
+                    && in_array($locked->job_type, [PrinterJob::TYPE_TOKEN_RECEIPT, PrinterJob::TYPE_REPRINT_TOKEN], true)
+                ) {
+                    $token = Token::query()->find($locked->token_id);
+                    if ($token) {
+                        $token->increment('printed_count');
+                        $token->update(['last_printed_at' => now()]);
+                    }
+                }
+            } else {
+                $locked->update([
+                    'status' => PrinterJob::STATUS_FAILED,
+                    'error_message' => $validated['error_message'] ?? 'Headless stall print agent failed.',
+                ]);
+            }
+
+            return $locked->fresh();
+        });
+
+        return response()->json([
+            'status' => 'ok',
+            'job' => [
+                'id' => $updated->id,
+                'status' => $updated->status,
+            ],
+        ]);
+    }
+
+    private function authorizeAgent(Request $request): void
+    {
+        $expected = trim((string) ($this->settings->get('stall_print_agent_secret', '') ?: config('services.stall_print.secret', '')));
+        if ($expected === '') {
+            $expected = Str::random(40);
+            $this->settings->set('stall_print_agent_secret', $expected, 'printer', true, true);
+        }
+
+        $provided = trim((string) ($request->header('X-Stall-Print-Key') ?: $request->query('agent_key', '')));
+        if ($provided === '' || ! hash_equals($expected, $provided)) {
+            abort(403, 'Unauthorized stall print agent key.');
+        }
+    }
+}

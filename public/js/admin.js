@@ -95,11 +95,12 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Global Token Details Popup Modal ([data-token-url])
+    // Global Token Preview Popup Modal ([data-token-url])
     const tokenModalEl = document.getElementById('tokenDetailsModal');
     const tokenTitleEl = document.getElementById('tokenDetailsModalTitle');
     const tokenBodyEl = document.getElementById('tokenDetailsModalBody');
     const tokenOrderBtn = document.getElementById('tokenDetailsOpenOrderBtn');
+    const tokenPrintPreviewBtn = document.getElementById('tokenDetailsPrintPreviewBtn');
     const tokenModal = tokenModalEl ? new bootstrap.Modal(tokenModalEl) : null;
 
     function escapeHtml(value) {
@@ -118,12 +119,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const url = trigger.getAttribute('data-token-url');
         if (!url) return;
 
-        tokenTitleEl.textContent = trigger.getAttribute('data-token-number') || 'Token Details';
+        tokenTitleEl.textContent = trigger.getAttribute('data-token-number') || 'Token Preview';
         tokenOrderBtn?.classList.add('d-none');
+        tokenPrintPreviewBtn?.classList.add('d-none');
         tokenBodyEl.innerHTML = `
             <div class="text-center py-4 text-secondary small">
                 <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
-                Loading token details...
+                Loading token preview...
             </div>
         `;
         tokenModal.show();
@@ -141,74 +143,122 @@ document.addEventListener('DOMContentLoaded', function () {
             const data = await res.json();
             const order = data.order || {};
             const currency = escapeHtml(data.currency || '₹');
+            const paperWidth = Number(data.paper_width || 80) <= 58 ? 58 : 80;
+            const shopName = String(data.shop_name || 'SpotPOS Cafe & Bistro').toUpperCase();
+            const paymentLabel = String(
+                order.payment_status === 'success' ? 'PAID' : (order.payment_status || order.payment_status_label || '—')
+            ).toUpperCase();
+            const totalItems = order.total_products ?? (order.items || []).reduce(function (sum, item) {
+                return sum + Number(item.qty || 0);
+            }, 0);
 
-            tokenTitleEl.textContent = data.token_number || 'Token Details';
+            tokenTitleEl.textContent = data.token_number || 'Token Preview';
+
+            if (data.receipt_url && tokenPrintPreviewBtn) {
+                tokenPrintPreviewBtn.href = data.receipt_url;
+                tokenPrintPreviewBtn.classList.remove('d-none');
+            }
 
             if (order.url && tokenOrderBtn) {
                 tokenOrderBtn.href = order.url;
                 tokenOrderBtn.classList.remove('d-none');
             }
 
+            const eventHtml = data.event
+                ? `
+                    <div class="center stall-name">${escapeHtml(String(data.event.name || '').toUpperCase())}</div>
+                    <div class="center stall-sub">${escapeHtml(String(data.event.place || '').toUpperCase())} (${escapeHtml(data.event.code || '')})</div>
+                `
+                : '';
+
+            const reprintHtml = data.is_reprint
+                ? '<div class="center"><span class="reprint-tag">*** REPRINT ***</span></div>'
+                : '';
+
             const itemsRows = (order.items || []).length
                 ? order.items.map(function (item) {
                     return `
                         <tr>
-                            <td class="fw-medium">${escapeHtml(item.name)}</td>
-                            <td class="text-center">${escapeHtml(item.qty)}</td>
-                            <td class="text-end fw-semibold">${currency}${escapeHtml(item.line_total)}</td>
+                            <td class="item-name">${escapeHtml(item.name)}</td>
+                            <td class="qty-col">x${escapeHtml(item.qty)}</td>
                         </tr>
                     `;
                 }).join('')
-                : '<tr><td colspan="3" class="text-center text-secondary py-3 small">No items found.</td></tr>';
+                : '<tr><td colspan="2" class="center">No items found.</td></tr>';
+
+            const notesHtml = order.notes
+                ? `<div class="notes-box"><span class="bold">Note:</span> ${escapeHtml(order.notes)}</div>`
+                : '';
 
             tokenBodyEl.innerHTML = `
-                <div class="row g-4 align-items-stretch">
-                    <div class="col-lg-5 d-flex flex-column gap-3">
-                        <div class="p-3 rounded-3 border bg-light bg-opacity-50">
-                            <div class="text-secondary text-uppercase fw-bold mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Order &amp; Payment</div>
-                            <div class="fw-semibold text-dark">${escapeHtml(order.order_number || '—')}</div>
-                            <div class="mt-2">
-                                <span class="badge-soft ${escapeHtml(order.payment_badge_class || 'badge-soft-secondary')}">${escapeHtml(order.payment_status_label || '—')}</span>
-                            </div>
-                        </div>
+                <div class="thermal-ticket-preview ${paperWidth === 58 ? 'is-58mm' : 'is-80mm'}">
+                    <div class="center shop-name">${escapeHtml(shopName)}</div>
+                    ${eventHtml}
 
-                        <div class="p-3 rounded-3 border bg-light bg-opacity-50">
-                            <div class="text-secondary text-uppercase fw-bold mb-1" style="font-size: 0.68rem; letter-spacing: 0.05em;">Customer &amp; Event</div>
-                            <div class="fw-semibold text-dark">${escapeHtml(order.customer_name || '—')}</div>
-                            <div class="small text-secondary">${escapeHtml(order.customer_mobile || '')}</div>
-                            <div class="small text-secondary mt-2">
-                                ${data.event ? `${escapeHtml(data.event.name)} (${escapeHtml(data.event.code)})` : 'General'}
-                                ${data.issued_at ? ` • ${escapeHtml(data.issued_at)}` : ''}
-                            </div>
-                        </div>
+                    <div class="divider"></div>
+                    <div class="center token-label">ORDER TOKEN</div>
+                    <div class="token-box">${escapeHtml(data.token_number || '—')}</div>
+                    ${reprintHtml}
+
+                    <table class="meta-table">
+                        <tr>
+                            <td class="meta-label">Order No</td>
+                            <td class="meta-sep">:</td>
+                            <td class="meta-val bold">${escapeHtml(order.order_number || '—')}</td>
+                        </tr>
+                        <tr>
+                            <td class="meta-label">Issued</td>
+                            <td class="meta-sep">:</td>
+                            <td class="meta-val">${escapeHtml(data.issued_at || '—')}</td>
+                        </tr>
+                        <tr>
+                            <td class="meta-label">Customer</td>
+                            <td class="meta-sep">:</td>
+                            <td class="meta-val">${escapeHtml(order.customer_name || '—')}</td>
+                        </tr>
+                        <tr>
+                            <td class="meta-label">Payment</td>
+                            <td class="meta-sep">:</td>
+                            <td class="meta-val bold">${escapeHtml(paymentLabel)}</td>
+                        </tr>
+                    </table>
+
+                    <div style="margin-top: 5px;">
+                        <table class="items-table">
+                            <thead>
+                                <tr>
+                                    <th>ITEM</th>
+                                    <th class="qty-col">QTY</th>
+                                </tr>
+                            </thead>
+                            <tbody>${itemsRows}</tbody>
+                        </table>
                     </div>
 
-                    <div class="col-lg-7">
-                        <div class="border rounded-3 overflow-hidden h-100 d-flex flex-column bg-white">
-                            <div class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center">
-                                <span class="small fw-bold text-dark">Order Items</span>
-                                <span class="small fw-bold text-primary">Total: ${currency}${escapeHtml(order.total_amount || '0.00')}</span>
-                            </div>
-                            <div class="table-responsive flex-fill" style="max-height: 360px; overflow-y: auto;">
-                                <table class="table mb-0">
-                                    <thead class="sticky-top" style="z-index: 1;">
-                                        <tr>
-                                            <th>Item</th>
-                                            <th class="text-center">Qty</th>
-                                            <th class="text-end">Total</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>${itemsRows}</tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+                    <div class="divider"></div>
+
+                    <table class="summary-table">
+                        <tr>
+                            <td>Total Items</td>
+                            <td class="right">${escapeHtml(totalItems)}</td>
+                        </tr>
+                        <tr>
+                            <td class="bold">Total Paid</td>
+                            <td class="right">${currency}${escapeHtml(order.total_amount || '0.00')}</td>
+                        </tr>
+                    </table>
+
+                    ${notesHtml}
+
+                    <div class="divider"></div>
+                    <div class="footer-msg">Please collect your order at counter.</div>
+                    <div class="footer-thanks">Thank you for your order!</div>
                 </div>
             `;
         } catch (err) {
             tokenBodyEl.innerHTML = `
                 <div class="alert alert-danger small mb-0">
-                    Unable to load token details. Please try again.
+                    Unable to load token preview. Please try again.
                 </div>
             `;
         }
@@ -538,4 +588,416 @@ document.addEventListener('DOMContentLoaded', function () {
             closeAllSearchableSelects(null);
         }
     });
+
+    // Global Stall PC Auto-Print Engine (Pull Queue + Hidden Thermal Iframe)
+    window.SpotPosAutoPrinter = (function () {
+        const tabId = Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+        let config = null;
+        let pollTimer = null;
+        let isPolling = false;
+        let isProcessing = false;
+        const jobQueue = [];
+        const queuedJobIds = new Set();
+
+        const topbarPill = document.getElementById('autoPrintTopbarPill');
+        const topbarDot = document.getElementById('autoPrintTopbarDot');
+        const topbarText = document.getElementById('autoPrintTopbarText');
+
+        function csrfToken() {
+            return document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        }
+
+        function enabledStorageKey(eventId) {
+            return 'spotpos_autoprint_enabled_' + eventId;
+        }
+
+        function leaderStorageKey(eventId) {
+            return 'spotpos_autoprint_leader_' + eventId;
+        }
+
+        function isEnabled(eventId) {
+            const id = eventId || config?.event_id;
+            if (!id) return false;
+            try {
+                return localStorage.getItem(enabledStorageKey(id)) !== '0';
+            } catch (e) {
+                return true;
+            }
+        }
+
+        function setEnabled(enabled, eventId) {
+            const id = eventId || config?.event_id;
+            if (!id) return;
+            try {
+                localStorage.setItem(enabledStorageKey(id), enabled ? '1' : '0');
+            } catch (e) {
+                // Ignore storage quota error
+            }
+            updateStatusUi(enabled ? 'listening' : 'paused', enabled ? 'Auto-Print Ready' : 'Auto-Print Paused');
+            if (enabled) {
+                pollNow();
+            }
+        }
+
+        function claimLeadership(eventId) {
+            const key = leaderStorageKey(eventId);
+            const now = Date.now();
+            try {
+                const raw = localStorage.getItem(key);
+                if (raw) {
+                    const current = JSON.parse(raw);
+                    if (current && current.tabId !== tabId && current.expiresAt > now) {
+                        return false;
+                    }
+                }
+                localStorage.setItem(key, JSON.stringify({ tabId: tabId, expiresAt: now + 7000 }));
+                return true;
+            } catch (e) {
+                return true;
+            }
+        }
+
+        function releaseLeadership() {
+            if (!config?.event_id) return;
+            const key = leaderStorageKey(config.event_id);
+            try {
+                const raw = localStorage.getItem(key);
+                if (raw) {
+                    const current = JSON.parse(raw);
+                    if (current && current.tabId === tabId) {
+                        localStorage.removeItem(key);
+                    }
+                }
+            } catch (e) {
+                // Ignore
+            }
+        }
+
+        function updateStatusUi(state, label) {
+            if (topbarPill && config && config.auto_print) {
+                topbarPill.classList.remove('d-none');
+                topbarPill.classList.add('d-inline-flex');
+                if (topbarDot) {
+                    topbarDot.className = 'rounded-circle d-inline-block ' + (
+                        state === 'printing' ? 'bg-primary' :
+                        state === 'error' ? 'bg-danger' :
+                        state === 'paused' ? 'bg-secondary' :
+                        state === 'standby' ? 'bg-info' : 'bg-success'
+                    );
+                }
+                if (topbarText) {
+                    topbarText.textContent = label + (config.event_code ? ' (' + config.event_code + ')' : '');
+                }
+            } else if (topbarPill) {
+                topbarPill.classList.add('d-none');
+                topbarPill.classList.remove('d-inline-flex');
+            }
+
+            window.dispatchEvent(new CustomEvent('spotpos:autoprint-state', {
+                detail: { state: state, label: label, config: config }
+            }));
+        }
+
+        function showToast(message, variant) {
+            const container = document.querySelector('.toast-container');
+            if (!container || typeof bootstrap === 'undefined') return;
+            const bg = variant === 'danger' ? 'text-bg-danger' : (variant === 'warning' ? 'text-bg-warning' : 'text-bg-success');
+            const icon = variant === 'danger' ? 'bi-exclamation-triangle-fill' : 'bi-printer-fill';
+            const toastEl = document.createElement('div');
+            toastEl.className = 'toast align-items-center ' + bg + ' border-0 shadow';
+            toastEl.setAttribute('role', 'alert');
+            toastEl.innerHTML = `
+                <div class="d-flex">
+                    <div class="toast-body small fw-medium">
+                        <i class="bi ${icon} me-1"></i> ${escapeHtml(message)}
+                    </div>
+                    <button type="button" class="btn-close ${variant === 'warning' ? '' : 'btn-close-white'} me-2 m-auto" data-bs-dismiss="toast"></button>
+                </div>
+            `;
+            container.appendChild(toastEl);
+            const toast = new bootstrap.Toast(toastEl, { delay: 4500 });
+            toastEl.addEventListener('hidden.bs.toast', function () {
+                toastEl.remove();
+            });
+            toast.show();
+        }
+
+        function playAlertBeep() {
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(880, ctx.currentTime);
+                gain.gain.setValueAtTime(0.06, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.18);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.18);
+            } catch (e) {
+                // Ignore audio restrictions before first user interaction
+            }
+        }
+
+        function getOrCreatePrintFrame() {
+            let frame = document.getElementById('spotposSilentPrintFrame');
+            if (!frame) {
+                frame = document.createElement('iframe');
+                frame.id = 'spotposSilentPrintFrame';
+                frame.title = 'SpotPOS Thermal Token Print Frame';
+                frame.style.position = 'fixed';
+                frame.style.right = '0';
+                frame.style.bottom = '0';
+                frame.style.width = '1px';
+                frame.style.height = '1px';
+                frame.style.border = '0';
+                frame.style.opacity = '0';
+                frame.style.pointerEvents = 'none';
+                document.body.appendChild(frame);
+            }
+            return frame;
+        }
+
+        function printReceiptViaIframe(receiptUrl) {
+            return new Promise(function (resolve, reject) {
+                if (!receiptUrl) {
+                    reject(new Error('Missing receipt URL.'));
+                    return;
+                }
+
+                const frame = getOrCreatePrintFrame();
+                let settled = false;
+                let loadTimeout = null;
+                let afterPrintTimeout = null;
+
+                function cleanup() {
+                    if (loadTimeout) clearTimeout(loadTimeout);
+                    if (afterPrintTimeout) clearTimeout(afterPrintTimeout);
+                    frame.onload = null;
+                    frame.onerror = null;
+                }
+
+                function finishOk() {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    resolve();
+                }
+
+                function finishErr(err) {
+                    if (settled) return;
+                    settled = true;
+                    cleanup();
+                    reject(err);
+                }
+
+                loadTimeout = setTimeout(function () {
+                    finishErr(new Error('Timed out loading token ticket for printing.'));
+                }, 12000);
+
+                frame.onerror = function () {
+                    finishErr(new Error('Failed to load token ticket iframe.'));
+                };
+
+                frame.onload = function () {
+                    clearTimeout(loadTimeout);
+                    const win = frame.contentWindow;
+                    if (!win) {
+                        finishErr(new Error('Print frame window unavailable.'));
+                        return;
+                    }
+
+                    setTimeout(function () {
+                        try {
+                            const onAfterPrint = function () {
+                                win.removeEventListener('afterprint', onAfterPrint);
+                                setTimeout(finishOk, 150);
+                            };
+                            win.addEventListener('afterprint', onAfterPrint);
+
+                            // Fallback resolution in case browser suppresses afterprint inside hidden iframe
+                            afterPrintTimeout = setTimeout(function () {
+                                win.removeEventListener('afterprint', onAfterPrint);
+                                finishOk();
+                            }, 5000);
+
+                            win.focus();
+                            win.print();
+                        } catch (err) {
+                            finishErr(err instanceof Error ? err : new Error('Browser print trigger failed.'));
+                        }
+                    }, 150);
+                };
+
+                const sep = receiptUrl.includes('?') ? '&' : '?';
+                frame.src = receiptUrl + sep + '_print_ts=' + Date.now();
+            });
+        }
+
+        async function ackJob(ackUrl, status, errorMessage) {
+            if (!ackUrl) return;
+            try {
+                await fetch(ackUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken(),
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                    body: JSON.stringify({
+                        status: status,
+                        error_message: errorMessage || null,
+                    }),
+                });
+            } catch (e) {
+                // Non-fatal; backend stale-claim window recovers un-acked jobs
+            }
+        }
+
+        async function processQueue() {
+            if (isProcessing || jobQueue.length === 0) {
+                return;
+            }
+
+            isProcessing = true;
+            try {
+                while (jobQueue.length > 0) {
+                    const job = jobQueue.shift();
+                    const label = job.token_number || job.order_number || ('Job #' + job.id);
+                    updateStatusUi('printing', 'Printing ' + label + '...');
+                    playAlertBeep();
+
+                    try {
+                        await printReceiptViaIframe(job.receipt_url);
+                        await ackJob(job.ack_url, 'success', null);
+                        showToast('Token ' + label + ' sent to printer.', 'success');
+                    } catch (err) {
+                        const msg = err?.message || 'Browser print failed.';
+                        await ackJob(job.ack_url, 'failed', msg);
+                        showToast('Print failed for ' + label + ': ' + msg, 'danger');
+                    } finally {
+                        queuedJobIds.delete(job.id);
+                        window.dispatchEvent(new CustomEvent('spotpos:print-job-updated', { detail: job }));
+                    }
+                }
+            } finally {
+                isProcessing = false;
+                if (config && isEnabled(config.event_id)) {
+                    updateStatusUi('listening', 'Auto-Print Ready');
+                }
+            }
+        }
+
+        async function pollNow() {
+            if (!config || !config.queue_url || !config.auto_print) {
+                return;
+            }
+            if (!isEnabled(config.event_id)) {
+                updateStatusUi('paused', 'Auto-Print Paused');
+                return;
+            }
+            if (!claimLeadership(config.event_id)) {
+                updateStatusUi('standby', 'Active in Another Tab');
+                return;
+            }
+            if (isPolling) {
+                return;
+            }
+
+            isPolling = true;
+            try {
+                if (!isProcessing) {
+                    updateStatusUi('listening', 'Auto-Print Ready');
+                }
+                const res = await fetch(config.queue_url, {
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                    },
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                const jobs = Array.isArray(data.jobs) ? data.jobs : [];
+                jobs.forEach(function (job) {
+                    if (!queuedJobIds.has(job.id)) {
+                        queuedJobIds.add(job.id);
+                        jobQueue.push(job);
+                    }
+                });
+                if (jobQueue.length > 0) {
+                    processQueue();
+                }
+            } catch (e) {
+                updateStatusUi('error', 'Print Queue Offline');
+            } finally {
+                isPolling = false;
+            }
+        }
+
+        function configure(nextConfig) {
+            if (pollTimer) {
+                clearInterval(pollTimer);
+                pollTimer = null;
+            }
+            releaseLeadership();
+
+            config = nextConfig && nextConfig.event_id ? nextConfig : null;
+            if (!config || !config.auto_print || !config.queue_url) {
+                updateStatusUi('disabled', 'Auto-Print Off');
+                return;
+            }
+
+            pollNow();
+            pollTimer = setInterval(pollNow, 2500);
+        }
+
+        async function printUrlNow(receiptUrl, label) {
+            updateStatusUi('printing', 'Printing ' + (label || 'Token') + '...');
+            try {
+                await printReceiptViaIframe(receiptUrl);
+                showToast('Token ' + (label || '') + ' sent to printer.', 'success');
+            } catch (err) {
+                showToast('Unable to print ' + (label || 'token') + ': ' + (err?.message || 'Error'), 'danger');
+            } finally {
+                if (config && isEnabled(config.event_id)) {
+                    updateStatusUi('listening', 'Auto-Print Ready');
+                } else {
+                    updateStatusUi('disabled', 'Auto-Print Off');
+                }
+            }
+        }
+
+        window.addEventListener('beforeunload', releaseLeadership);
+        window.addEventListener('storage', function (e) {
+            if (config?.event_id && e.key === enabledStorageKey(config.event_id)) {
+                pollNow();
+            }
+        });
+
+        const bootstrapEl = document.getElementById('spotposAutoPrintBootstrap');
+        if (bootstrapEl) {
+            try {
+                const bootConfig = JSON.parse(bootstrapEl.getAttribute('data-config') || 'null');
+                if (bootConfig) {
+                    configure(bootConfig);
+                }
+            } catch (e) {
+                // Ignore invalid bootstrap JSON
+            }
+        }
+
+        return {
+            configure: configure,
+            setEnabled: setEnabled,
+            isEnabled: isEnabled,
+            printUrlNow: printUrlNow,
+            pollNow: pollNow,
+            showToast: showToast,
+            getState: function () { return { config: config, isProcessing: isProcessing }; },
+        };
+    })();
 });
