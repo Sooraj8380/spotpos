@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Event;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Token;
 use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class TokenGenerationService
 {
@@ -19,6 +21,10 @@ class TokenGenerationService
     {
         return DB::transaction(function () use ($order): Token {
             $lockedOrder = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedOrder->payment_status !== Payment::STATUS_SUCCESS) {
+                throw new RuntimeException('Token can only be generated after payment is successfully verified.');
+            }
 
             $existing = Token::query()->where('order_id', $lockedOrder->id)->first();
             if ($existing) {

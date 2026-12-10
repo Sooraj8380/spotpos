@@ -38,12 +38,6 @@ class SettingController extends Controller
             // GST
             'gstin' => ['nullable', 'string', 'max:30'],
 
-            // Razorpay
-            'razorpay_mode' => ['required', 'in:test,live'],
-            'razorpay_key_id' => ['nullable', 'string', 'max:200'],
-            'razorpay_key_secret' => ['nullable', 'string', 'max:200'],
-            'razorpay_webhook_secret' => ['nullable', 'string', 'max:200'],
-
             // Printer
             'printer_driver' => ['required', 'in:log,network,windows_usb,stall_browser'],
             'printer_name' => ['nullable', 'string', 'max:100'],
@@ -77,7 +71,6 @@ class SettingController extends Controller
         $plainMap = [
             'shop' => ['shop_name', 'shop_contact_number', 'shop_email', 'shop_address', 'currency_symbol'],
             'gst' => ['gstin'],
-            'razorpay' => ['razorpay_mode'],
             'printer' => ['printer_driver', 'printer_name', 'printer_connection', 'printer_ip', 'printer_port', 'printer_paper_width'],
         ];
 
@@ -89,20 +82,6 @@ class SettingController extends Controller
 
         // Boolean toggles
         $this->settings->set('printer_auto_print', $request->boolean('printer_auto_print') ? '1' : '0', 'printer');
-
-        // Sensitive API credentials: only update if user entered a new non-empty secret!
-        $sensitiveMap = [
-            'razorpay_key_id' => 'razorpay',
-            'razorpay_key_secret' => 'razorpay',
-            'razorpay_webhook_secret' => 'razorpay',
-        ];
-
-        foreach ($sensitiveMap as $key => $group) {
-            $newSecret = trim((string) ($validated[$key] ?? ''));
-            if ($newSecret !== '') {
-                $this->settings->set($key, $newSecret, $group, true, true);
-            }
-        }
 
         return back()->with('success', 'Settings saved securely.');
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\Order;
+use App\Models\Payment;
 use App\Models\Product;
 use App\Services\OrderPricingService;
 use App\Services\RazorpayService;
@@ -96,11 +97,18 @@ class QrOrderingController extends Controller
 
     public function createOrder(Request $request): JsonResponse
     {
+        if (! $this->razorpayService->isConfigured()) {
+            return response()->json([
+                'message' => 'Online payment gateway is not configured. Orders require Razorpay payment.',
+            ], 503);
+        }
+
         $validated = $request->validate([
             'event_code' => ['nullable', 'string', 'max:32'],
             'customer_name' => ['required', 'string', 'min:2', 'max:50'],
             'customer_mobile' => ['required', 'string', 'regex:/^[0-9]{10,12}$/'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'idempotency_key' => ['nullable', 'string', 'max:64'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
@@ -121,6 +129,28 @@ class QrOrderingController extends Controller
         $customerName = $this->sanitizePlainText($validated['customer_name']);
         $customerMobile = preg_replace('/\s+/', '', trim($validated['customer_mobile'])) ?? '';
         $notes = isset($validated['notes']) ? $this->sanitizePlainText($validated['notes']) : null;
+        $idempotencyKey = isset($validated['idempotency_key']) ? trim((string) $validated['idempotency_key']) : null;
+        $idempotencyKey = $idempotencyKey !== '' ? $idempotencyKey : null;
+
+        if ($idempotencyKey !== null) {
+            $existingPayment = Payment::query()
+                ->with('order.items')
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+
+            if (
+                $existingPayment
+                && $existingPayment->order
+                && $existingPayment->status === Payment::STATUS_PENDING
+                && $existingPayment->razorpay_order_id
+                && $existingPayment->order->customer_mobile === $customerMobile
+            ) {
+                return response()->json([
+                    'message' => 'Order initialized. Complete Razorpay payment to generate your token.',
+                    'data' => $this->buildOrderSessionPayload($existingPayment->order, $existingPayment),
+                ], 200);
+            }
+        }
 
         $order = $this->pricingService->createOrder(
             [
@@ -134,31 +164,8 @@ class QrOrderingController extends Controller
             $event
         );
 
-        $razorpayKeyId = trim((string) $this->settings->get('razorpay_key_id', ''));
-        $razorpayKeySecret = trim((string) $this->settings->get('razorpay_key_secret', ''));
-        $hasRazorpay = $razorpayKeyId !== '' && $razorpayKeySecret !== '';
-
-        if (! $hasRazorpay) {
-            $payment = $this->razorpayService->completeDirectOrder($order);
-            $freshOrder = $order->fresh(['items', 'token']);
-
-            return response()->json([
-                'message' => 'Order placed successfully! Token ' . $freshOrder->token_number . ' generated.',
-                'data' => [
-                    'direct_order' => true,
-                    'order' => $freshOrder,
-                    'tracking_token' => self::generateTrackingToken($freshOrder),
-                    'payment' => $payment,
-                    'razorpay' => null,
-                    'gateway_warning' => null,
-                ],
-            ], 201);
-        }
-
-        $payment = null;
-
         try {
-            $payment = $this->razorpayService->createGatewayOrder($order);
+            $payment = $this->razorpayService->createGatewayOrder($order, $idempotencyKey, $request->ip());
         } catch (Throwable $e) {
             Log::warning('Razorpay order initialization failed during QR order creation', [
                 'order_id' => $order->id,
@@ -166,7 +173,7 @@ class QrOrderingController extends Controller
                 'error' => $e->getMessage(),
             ]);
 
-            // Clean up the newly created unpaid order so abandoned gateway failures don't accumulate.
+            // Remove unpaid order if Razorpay order initialization fails so no unpaid orders accumulate.
             $order->delete();
 
             return response()->json([
@@ -175,21 +182,8 @@ class QrOrderingController extends Controller
         }
 
         return response()->json([
-            'message' => 'Order created. Complete payment to receive your token.',
-            'data' => [
-                'direct_order' => false,
-                'order' => $order,
-                'tracking_token' => self::generateTrackingToken($order),
-                'payment' => $payment,
-                'razorpay' => [
-                    'key_id' => $razorpayKeyId,
-                    'amount' => (int) round((float) $order->total_amount * 100),
-                    'currency' => $payment?->currency ?? 'INR',
-                    'order_id' => $payment?->razorpay_order_id,
-                    'shop_name' => (string) $this->settings->get('shop_name', config('app.name')),
-                ],
-                'gateway_warning' => null,
-            ],
+            'message' => 'Order created. Complete Razorpay payment to receive your token.',
+            'data' => $this->buildOrderSessionPayload($order, $payment),
         ], 201);
     }
 
@@ -205,6 +199,7 @@ class QrOrderingController extends Controller
                 'items',
                 'token',
                 'event:id,code,name,place,address,phone_number',
+                'latestPayment',
             ])
             ->where('order_number', $orderNumber)
             ->first();
@@ -221,6 +216,26 @@ class QrOrderingController extends Controller
         $secret = (string) config('app.key');
 
         return hash_hmac('sha256', $order->order_number . '|' . $order->customer_mobile, $secret);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildOrderSessionPayload(Order $order, Payment $payment): array
+    {
+        return [
+            'order' => $order,
+            'tracking_token' => self::generateTrackingToken($order),
+            'payment' => $payment,
+            'razorpay' => [
+                'key_id' => $this->razorpayService->keyId(),
+                'mode' => $this->razorpayService->gatewayMode(),
+                'amount' => (int) round((float) $order->total_amount * 100),
+                'currency' => $payment->currency ?? 'INR',
+                'order_id' => $payment->razorpay_order_id,
+                'shop_name' => (string) $this->settings->get('shop_name', config('app.name')),
+            ],
+        ];
     }
 
     private function sanitizePlainText(string $value): string

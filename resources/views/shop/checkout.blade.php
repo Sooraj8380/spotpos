@@ -33,6 +33,11 @@
                 <i class="bi bi-exclamation-octagon-fill me-1"></i>
                 This event QR is closed or invalid. Please return to the menu to check active stalls.
             </div>
+        @elseif (! $razorpayConfigured)
+            <div class="alert alert-warning rounded-4 border-0 shadow-sm mb-3">
+                <i class="bi bi-shield-exclamation me-1"></i>
+                Online payment gateway (Razorpay) is currently not configured. Orders cannot be placed until payment is enabled.
+            </div>
         @endif
 
         <div id="checkoutAlert" class="alert alert-danger rounded-4 border-0 shadow-sm d-none mb-3" role="alert"></div>
@@ -145,26 +150,24 @@
                         type="button"
                         id="payNowBtn"
                         class="wise-pay-btn"
-                        {{ ! $canOrder ? 'disabled' : '' }}
+                        {{ (! $canOrder || ! $razorpayConfigured) ? 'disabled' : '' }}
                     >
-                        <i class="bi bi-check-circle-fill"></i>
+                        <i class="bi bi-shield-lock-fill"></i>
                         <span id="payNowBtnLabel">
-                            {{ $razorpayConfigured ? 'Pay ' . $shop['currency'] . '0.00 with Razorpay' : 'Pay & Place Order (' . $shop['currency'] . '0.00)' }}
+                            Pay {{ $shop['currency'] }}0.00 with Razorpay
                         </span>
                     </button>
 
                     <div class="text-center mt-3">
-                        @if ($razorpayConfigured)
-                            <div class="small text-secondary d-flex align-items-center justify-content-center gap-2 flex-wrap">
-                                <span><i class="bi bi-upi"></i> UPI</span>
-                                <span>•</span>
-                                <span><i class="bi bi-credit-card"></i> Cards</span>
-                                <span>•</span>
-                                <span><i class="bi bi-bank"></i> NetBanking</span>
-                            </div>
-                        @endif
+                        <div class="small text-secondary d-flex align-items-center justify-content-center gap-2 flex-wrap">
+                            <span><i class="bi bi-upi"></i> UPI</span>
+                            <span>•</span>
+                            <span><i class="bi bi-credit-card"></i> Cards</span>
+                            <span>•</span>
+                            <span><i class="bi bi-bank"></i> NetBanking</span>
+                        </div>
                         <div class="text-secondary mt-1" style="font-size: 0.72rem;">
-                            Instant token number generated automatically after placing your order.
+                            Your collection token is generated and sent to the stall counter immediately after payment succeeds.
                         </div>
                     </div>
                 </div>
@@ -215,8 +218,16 @@ document.addEventListener('DOMContentLoaded', function () {
     const nameInput = document.getElementById('customerName');
     const mobileInput = document.getElementById('customerMobile');
 
-    // Keep track of an unpaid created order so dismissing Razorpay modal allows retrying cleanly
+    // Keep track of an unpaid created order & idempotency key so dismissing Razorpay modal allows retrying cleanly
     let pendingOrderSession = null;
+    let checkoutIdempotencyKey = generateIdempotencyKey();
+
+    function generateIdempotencyKey() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+            return window.crypto.randomUUID();
+        }
+        return 'rzp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 12);
+    }
 
     function showError(msg) {
         alertBox.textContent = msg;
@@ -259,6 +270,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (cartChanged) {
             SpotShop.writeCart(EVENT_CODE, cart);
             pendingOrderSession = null;
+            checkoutIdempotencyKey = generateIdempotencyKey();
             if (removedNames.length > 0) {
                 showError(`Unavailable / out-of-stock item(s) removed from your cart: ${removedNames.join(', ')}.`);
             }
@@ -321,11 +333,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const formattedTotal = SpotShop.formatMoney(summary.total_amount, CURRENCY);
         document.getElementById('summaryGrandTotal').textContent = formattedTotal;
         if (pendingOrderSession) {
-            payNowBtnLabel.textContent = `Retry Payment (${formattedTotal})`;
+            payNowBtnLabel.textContent = `Retry Razorpay Payment (${formattedTotal})`;
         } else {
-            payNowBtnLabel.textContent = RAZORPAY_CONFIGURED
-                ? `Pay ${formattedTotal} with Razorpay`
-                : `Pay & Place Order (${formattedTotal})`;
+            payNowBtnLabel.textContent = `Pay ${formattedTotal} with Razorpay`;
         }
     }
 
@@ -342,6 +352,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const cur = Math.max(0, parseInt(cart[pid] || 0, 10) || 0);
         SpotShop.setItemQuantity(EVENT_CODE, pid, dec ? cur - 1 : cur + 1);
         pendingOrderSession = null;
+        checkoutIdempotencyKey = generateIdempotencyKey();
         renderCheckout();
     });
 
@@ -374,6 +385,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         nameInput.classList.remove('is-invalid');
         pendingOrderSession = null;
+        checkoutIdempotencyKey = generateIdempotencyKey();
     });
 
     mobileInput.addEventListener('input', () => {
@@ -383,6 +395,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         mobileInput.classList.remove('is-invalid');
         pendingOrderSession = null;
+        checkoutIdempotencyKey = generateIdempotencyKey();
     });
 
     function openRazorpayCheckout(session) {
@@ -408,6 +421,10 @@ document.addEventListener('DOMContentLoaded', function () {
             name: (session.razorpay && session.razorpay.shop_name) || SHOP_NAME,
             description: `Order ${session.order.order_number}`,
             order_id: rzpOrderId,
+            notes: {
+                order_number: session.order.order_number,
+                event_code: EVENT_CODE || 'general',
+            },
             prefill: {
                 name: nameInput.value.trim(),
                 contact: mobileInput.value.replace(/\s+/g, '').trim(),
@@ -419,7 +436,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 ondismiss: function () {
                     payNowBtn.disabled = false;
                     renderCheckout();
-                    showError('Payment window closed before completion. Click "Retry Payment" to complete your order.');
+                    showError('Payment window closed before completion. Complete payment to generate your order token.');
                 },
             },
             handler: async function (response) {
@@ -435,10 +452,25 @@ document.addEventListener('DOMContentLoaded', function () {
                             razorpay_order_id: response.razorpay_order_id,
                             razorpay_payment_id: response.razorpay_payment_id,
                             razorpay_signature: response.razorpay_signature,
+                            tracking_token: session.tracking_token,
                         }),
                     });
 
                     const verifyData = await verifyRes.json();
+                    if (verifyRes.status === 503 && verifyData.pending_verification) {
+                        const fallbackParams = new URLSearchParams({
+                            token: session.tracking_token,
+                            new: '1',
+                        });
+                        if (EVENT_CODE) {
+                            fallbackParams.set('event', EVENT_CODE);
+                        }
+                        SpotShop.clearCart(EVENT_CODE);
+                        pendingOrderSession = null;
+                        window.location.href = `${ORDER_SHOW_BASE}/${encodeURIComponent(session.order.order_number)}?${fallbackParams.toString()}`;
+                        return;
+                    }
+
                     if (!verifyRes.ok) {
                         throw new Error(verifyData.message || 'Payment verification failed.');
                     }
@@ -476,7 +508,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     payNowBtn.addEventListener('click', async function () {
-        if (!CAN_ORDER) {
+        if (!CAN_ORDER || !RAZORPAY_CONFIGURED) {
             return;
         }
         hideError();
@@ -514,6 +546,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     event_code: EVENT_CODE || null,
                     customer_name: customerName,
                     customer_mobile: customerMobile,
+                    idempotency_key: checkoutIdempotencyKey,
                     items: summary.items.map((row) => ({
                         product_id: row.product.id,
                         quantity: row.quantity,
@@ -532,26 +565,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
             const data = payload.data || {};
 
-            if (data.direct_order) {
-                const placedOrder = data.order || {};
-
-                SpotShop.clearCart(EVENT_CODE);
-                pendingOrderSession = null;
-
-                const redirectParams = new URLSearchParams({
-                    token: data.tracking_token,
-                    new: '1',
-                });
-                if (EVENT_CODE) {
-                    redirectParams.set('event', EVENT_CODE);
-                }
-
-                window.location.href = `${ORDER_SHOW_BASE}/${encodeURIComponent(placedOrder.order_number)}?${redirectParams.toString()}`;
-                return;
-            }
-
             if (!data.payment || !data.payment.razorpay_order_id) {
-                throw new Error(data.gateway_warning || 'Payment gateway could not be initialized. Please try again.');
+                throw new Error(data.message || 'Razorpay payment gateway could not be initialized. Please try again.');
             }
 
             pendingOrderSession = data;

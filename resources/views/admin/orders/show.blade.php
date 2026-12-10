@@ -212,18 +212,28 @@
                     <div class="col-6 col-md-3">
                         <div class="text-secondary" style="font-size: 0.74rem;">Amount</div>
                         <div class="fw-bold text-dark">{{ $currencySymbol }}{{ number_format((float) $payment->amount, 2) }}</div>
+                        <div class="text-secondary text-uppercase" style="font-size: 0.7rem;">{{ $payment->gateway_mode ?? 'test' }} &bull; {{ $payment->gateway_status ?? $payment->status }}</div>
                     </div>
                     <div class="col-6 col-md-3">
-                        <div class="text-secondary" style="font-size: 0.74rem;">Method</div>
-                        <div class="text-uppercase small fw-semibold text-dark">{{ $payment->payment_method ?? '—' }}</div>
+                        <div class="text-secondary" style="font-size: 0.74rem;">Method / RRN</div>
+                        <div class="small fw-semibold text-dark">{{ $payment->methodSummary() }}</div>
+                        @if ($payment->acquirer_rrn || $payment->acquirer_upi_txn_id)
+                            <div class="text-secondary font-monospace" style="font-size: 0.7rem;">RRN: {{ $payment->acquirer_rrn ?? $payment->acquirer_upi_txn_id }}</div>
+                        @endif
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="text-secondary" style="font-size: 0.74rem;">Razorpay Order</div>
                         <div class="small font-monospace text-truncate">{{ $payment->razorpay_order_id ?? '—' }}</div>
+                        @if ($payment->token_number)
+                            <div class="text-primary fw-semibold" style="font-size: 0.72rem;">Token: {{ $payment->token_number }}</div>
+                        @endif
                     </div>
                     <div class="col-6 col-md-3">
                         <div class="text-secondary" style="font-size: 0.74rem;">Razorpay Payment</div>
                         <div class="small font-monospace text-truncate">{{ $payment->razorpay_payment_id ?? '—' }}</div>
+                        @if ($payment->verified_at)
+                            <div class="text-secondary" style="font-size: 0.7rem;">Verified {{ $payment->verified_at->format('d M, h:i A') }}</div>
+                        @endif
                     </div>
                 </div>
                 <a href="{{ route('admin.payments.show', $payment) }}" class="btn btn-sm btn-outline-secondary w-100 bg-white">

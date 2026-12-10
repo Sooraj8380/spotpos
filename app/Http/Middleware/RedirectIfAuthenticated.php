@@ -21,6 +21,11 @@ class RedirectIfAuthenticated
 
         foreach ($guards as $guard) {
             if (Auth::guard($guard)->check()) {
+                $user = Auth::guard($guard)->user();
+                if ($user && method_exists($user, 'isStallHandler') && $user->isStallHandler()) {
+                    return redirect()->route('admin.stall.counter');
+                }
+
                 return redirect(RouteServiceProvider::HOME);
             }
         }

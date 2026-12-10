@@ -2,7 +2,7 @@
 
 @section('title', 'Settings')
 @section('page-title', 'Admin Settings')
-@section('page-subtitle', 'Configure shop details, GSTIN, Razorpay, and ESC/POS printer')
+@section('page-subtitle', 'Configure shop details, GSTIN, and ESC/POS printer')
 
 @push('styles')
 <style>
@@ -115,110 +115,34 @@
             </div>
         </div>
 
-        <!-- Razorpay API Configuration -->
-        <div class="col-12">
-            <div class="saas-card">
-                <div class="saas-card-header">
-                    <h3 class="h6 fw-bold mb-0"><i class="bi bi-credit-card me-2 text-primary"></i>Razorpay API Configuration</h3>
-                    <span class="badge-soft badge-soft-secondary"><i class="bi bi-shield-lock"></i> Encrypted</span>
-                </div>
-                <div class="saas-card-body">
-                    <div class="alert alert-light border small py-2 mb-3">
-                        Sensitive API secrets are encrypted and masked. Leave blank to keep existing credentials or `.env` values.
-                    </div>
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label class="form-label small fw-medium">Gateway Mode</label>
-                            <select name="razorpay_mode" class="form-select">
-                                <option value="test" {{ ($settings['razorpay_mode'] ?? 'test') === 'test' ? 'selected' : '' }}>Test / Sandbox</option>
-                                <option value="live" {{ ($settings['razorpay_mode'] ?? '') === 'live' ? 'selected' : '' }}>Live Production</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-medium">
-                                Razorpay Key ID
-                                @if (! empty($settings['razorpay_key_id']['has_value']))
-                                    <span class="badge-soft badge-soft-success ms-1">Configured ({{ $settings['razorpay_key_id']['masked'] }})</span>
-                                @endif
-                            </label>
-                            <input type="password" name="razorpay_key_id" class="form-control" autocomplete="new-password" placeholder="Enter new Key ID to update">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-medium">
-                                Razorpay Key Secret
-                                @if (! empty($settings['razorpay_key_secret']['has_value']))
-                                    <span class="badge-soft badge-soft-success ms-1">Configured ({{ $settings['razorpay_key_secret']['masked'] }})</span>
-                                @endif
-                            </label>
-                            <input type="password" name="razorpay_key_secret" class="form-control" autocomplete="new-password" placeholder="Enter new Key Secret to update">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label small fw-medium">
-                                Razorpay Webhook Secret
-                                @if (! empty($settings['razorpay_webhook_secret']['has_value']))
-                                    <span class="badge-soft badge-soft-success ms-1">Configured ({{ $settings['razorpay_webhook_secret']['masked'] }})</span>
-                                @endif
-                            </label>
-                            <input type="password" name="razorpay_webhook_secret" class="form-control" autocomplete="new-password" placeholder="Enter new Webhook Secret to update">
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
         <!-- Thermal Printer Configuration -->
         <div class="col-12">
             <div class="saas-card">
                 <div class="saas-card-header">
-                    <h3 class="h6 fw-bold mb-0"><i class="bi bi-printer me-2 text-primary"></i>ESC/POS Thermal Printer Configuration</h3>
+                    <h3 class="h6 fw-bold mb-0"><i class="bi bi-printer me-2 text-primary"></i>POS-80C Thermal Printer Configuration</h3>
                 </div>
                 <div class="saas-card-body">
-                    <div class="row g-3">
-                        <div class="col-md-3">
-                            <label class="form-label small fw-medium">Driver</label>
-                            <select name="printer_driver" class="form-select">
-                                <option value="windows_usb" {{ ($settings['printer_driver'] ?? '') === 'windows_usb' ? 'selected' : '' }}>Direct Windows / USB (Raw ESC/POS, No Popup)</option>
-                                <option value="stall_browser" {{ ($settings['printer_driver'] ?? '') === 'stall_browser' ? 'selected' : '' }}>Browser Pull Auto-Print (Uses Browser Print Dialog)</option>
-                                <option value="network" {{ ($settings['printer_driver'] ?? '') === 'network' ? 'selected' : '' }}>Network ESC/POS (IP:9100)</option>
-                                <option value="log" {{ ($settings['printer_driver'] ?? 'log') === 'log' ? 'selected' : '' }}>Log / Sandbox</option>
-                            </select>
+                    <input type="hidden" name="printer_driver" value="windows_usb">
+                    <input type="hidden" name="printer_connection" value="usb">
+                    <input type="hidden" name="printer_ip" value="{{ old('printer_ip', $settings['printer_ip'] ?? '127.0.0.1') }}">
+                    <input type="hidden" name="printer_port" value="9100">
+                    <input type="hidden" name="printer_paper_width" value="80">
+
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-5">
+                            <label class="form-label small fw-medium">Thermal Printer Name</label>
+                            <input type="text" name="printer_name" value="{{ old('printer_name', $settings['printer_name'] ?? 'POS-80C') }}" class="form-control" placeholder="POS-80C">
+                            <div class="form-text" style="font-size: 0.72rem;">Direct USB ESC/POS printing (80mm thermal roll).</div>
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label small fw-medium">Printer Name <span class="text-secondary fw-normal">(blank = Default)</span></label>
-                            <input type="text" name="printer_name" value="{{ old('printer_name', $settings['printer_name'] ?? 'POS-80C') }}" class="form-control" placeholder="e.g. POS-80C">
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-medium">Connection</label>
-                            <select name="printer_connection" class="form-select">
-                                <option value="usb" {{ ($settings['printer_connection'] ?? '') === 'usb' ? 'selected' : '' }}>USB / Windows</option>
-                                <option value="network" {{ ($settings['printer_connection'] ?? 'network') === 'network' ? 'selected' : '' }}>LAN / TCP</option>
-                                <option value="browser" {{ ($settings['printer_connection'] ?? '') === 'browser' ? 'selected' : '' }}>Browser Print</option>
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label class="form-label small fw-medium">Printer IP</label>
-                            <input type="text" name="printer_ip" value="{{ old('printer_ip', $settings['printer_ip'] ?? '192.168.1.100') }}" class="form-control">
-                        </div>
-                        <div class="col-md-1">
-                            <label class="form-label small fw-medium">Port</label>
-                            <input type="number" name="printer_port" value="{{ old('printer_port', $settings['printer_port'] ?? '9100') }}" class="form-control" required>
-                        </div>
-                        <div class="col-md-1">
-                            <label class="form-label small fw-medium">Width</label>
-                            <select name="printer_paper_width" class="form-select">
-                                <option value="80" {{ ($settings['printer_paper_width'] ?? '80') == '80' ? 'selected' : '' }}>80 mm</option>
-                                <option value="58" {{ ($settings['printer_paper_width'] ?? '') == '58' ? 'selected' : '' }}>58 mm</option>
-                            </select>
+                        <div class="col-md-7">
+                            <label class="form-label small fw-medium mb-1">Stall Print Agent Key <span class="text-secondary fw-normal">(auto-embedded in the downloadable Windows Print Connector)</span></label>
+                            <input type="text" readonly class="form-control font-monospace bg-light" value="{{ $stallPrintAgentKey ?? '' }}" onclick="this.select()">
+                            <div class="form-text" style="font-size: 0.72rem;">Used by the Windows print agent on the PC connected to <code>POS-80C</code>.</div>
                         </div>
                     </div>
                     <div class="form-check form-switch mt-3">
-                        <input class="form-check-input" type="checkbox" id="printer_auto_print" name="printer_auto_print" value="1" {{ old('printer_auto_print', $settings['printer_auto_print'] ?? '0') == '1' ? 'checked' : '' }}>
+                        <input class="form-check-input" type="checkbox" id="printer_auto_print" name="printer_auto_print" value="1" {{ old('printer_auto_print', $settings['printer_auto_print'] ?? '1') == '1' ? 'checked' : '' }}>
                         <label class="form-check-label small fw-medium" for="printer_auto_print">Automatically print token ticket on verified payment</label>
-                    </div>
-                    <div class="mt-3 pt-3 border-top">
-                        <label class="form-label small fw-medium mb-1">Stall Print Agent Key <span class="text-secondary fw-normal">(for <code>scripts\launch-stall-print-agent.bat</code>)</span></label>
-                        <input type="text" readonly class="form-control form-control-sm font-monospace bg-light" value="{{ $stallPrintAgentKey ?? '' }}" onclick="this.select()">
-                        <div class="form-text" style="font-size: 0.72rem;">Pass this key to the Windows stall print agent when SpotPOS is hosted on a remote Linux server.</div>
                     </div>
                 </div>
             </div>

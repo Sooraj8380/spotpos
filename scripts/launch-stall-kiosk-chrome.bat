@@ -1,6 +1,7 @@
 @echo off
-REM Launch SpotPOS Stall Counter in Chrome with --kiosk-printing enabled
-REM so incoming order tokens print silently to the Windows default thermal printer (e.g. POS-80C).
+REM Launch SpotPOS in Chrome with --kiosk-printing enabled
+REM so incoming order tokens print silently on any stall page without a print dialog.
+REM Usage: launch-stall-kiosk-chrome.bat "https://relaxplzz.com/Crocodile/admin/login"
 set "URL=%~1"
 if "%URL%"=="" set "URL=http://localhost/spot_pos/public/admin/stall/counter"
 

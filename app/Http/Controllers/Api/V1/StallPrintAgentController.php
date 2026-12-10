@@ -9,6 +9,7 @@ use App\Models\Token;
 use App\Services\SettingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -31,6 +32,8 @@ class StallPrintAgentController extends Controller
         if (! $event) {
             return response()->json(['message' => 'Event not found.'], 404);
         }
+
+        $this->recordHeartbeat($event->id, $request->ip());
 
         $recentCutoff = now()->subHours(24);
         $staleClaimCutoff = now()->subSeconds(45);
@@ -129,6 +132,16 @@ class StallPrintAgentController extends Controller
             return $locked->fresh();
         });
 
+        if ($updated->event_id) {
+            $this->recordHeartbeat(
+                (int) $updated->event_id,
+                $request->ip(),
+                $updated->status,
+                $updated->error_message,
+                $updated->printer_name
+            );
+        }
+
         return response()->json([
             'status' => 'ok',
             'job' => [
@@ -136,6 +149,30 @@ class StallPrintAgentController extends Controller
                 'status' => $updated->status,
             ],
         ]);
+    }
+
+    public static function heartbeatCacheKey(int $eventId): string
+    {
+        return "stall_print_agent_heartbeat.{$eventId}";
+    }
+
+    private function recordHeartbeat(
+        int $eventId,
+        ?string $ip,
+        ?string $lastStatus = null,
+        ?string $lastError = null,
+        ?string $printerName = null
+    ): void {
+        $existing = Cache::get(self::heartbeatCacheKey($eventId), []);
+        $payload = [
+            'seen_at' => now()->toIso8601String(),
+            'ip' => $ip ?: ($existing['ip'] ?? null),
+            'printer_name' => $printerName ?: ($existing['printer_name'] ?? null),
+            'last_status' => $lastStatus ?? ($existing['last_status'] ?? null),
+            'last_error' => $lastStatus === PrinterJob::STATUS_SUCCESS ? null : ($lastError ?? ($existing['last_error'] ?? null)),
+        ];
+
+        Cache::put(self::heartbeatCacheKey($eventId), $payload, now()->addHours(24));
     }
 
     private function authorizeAgent(Request $request): void

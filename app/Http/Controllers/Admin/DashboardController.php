@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Services\AnalyticsService;
 use App\Support\ResolvesEventScope;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -17,8 +18,11 @@ class DashboardController extends Controller
     {
     }
 
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
+        if ($this->isStallHandler()) {
+            return redirect()->route('admin.stall.counter');
+        }
         $selectedEventId = $this->resolveScopedEventId($request);
         $dashboard = $this->analytics->getDashboardData($selectedEventId);
         $events = $this->availableEventsForCurrentUser(false);

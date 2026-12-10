@@ -66,7 +66,7 @@
         {{-- Payment Summary Card --}}
         <section class="wise-card">
             <div class="d-flex align-items-center justify-content-between mb-2">
-                <h2 class="h6 fw-bold mb-0">Payment Status</h2>
+                <h2 class="h6 fw-bold mb-0">Payment Details</h2>
                 <span class="badge bg-light text-secondary border" style="font-size: 0.7rem;" id="liveSyncBadge">
                     @if (in_array($order->payment_status, [\App\Models\Payment::STATUS_SUCCESS, \App\Models\Payment::STATUS_FAILED, \App\Models\Payment::STATUS_REFUNDED], true))
                         <i class="bi bi-check2-circle me-1"></i>Verified
@@ -75,7 +75,7 @@
                     @endif
                 </span>
             </div>
-            <div class="d-flex align-items-center gap-2 small">
+            <div class="d-flex align-items-center gap-2 small mb-2">
                 @if ($order->payment_status === \App\Models\Payment::STATUS_SUCCESS)
                     <i class="bi bi-check-circle-fill text-success fs-5"></i>
                     <span class="fw-semibold text-success">Payment Successful</span>
@@ -90,6 +90,48 @@
                     <span class="fw-semibold text-warning-emphasis">Payment Pending</span>
                 @endif
             </div>
+            @if ($order->latestPayment)
+                @php($lp = $order->latestPayment)
+                <div class="border-top pt-2 mt-2 row g-2 small">
+                    <div class="col-6">
+                        <div class="text-secondary" style="font-size: 0.72rem;">Method</div>
+                        <div class="fw-semibold">{{ $lp->methodSummary() }}</div>
+                    </div>
+                    <div class="col-6">
+                        <div class="text-secondary" style="font-size: 0.72rem;">Gateway Mode</div>
+                        <div class="fw-semibold text-uppercase">{{ $lp->gateway_mode ?? 'test' }}</div>
+                    </div>
+                    @if ($lp->razorpay_payment_id)
+                        <div class="col-12">
+                            <div class="text-secondary" style="font-size: 0.72rem;">Razorpay Payment ID</div>
+                            <div class="font-monospace fw-semibold" style="font-size: 0.78rem;">{{ $lp->razorpay_payment_id }}</div>
+                        </div>
+                    @endif
+                    @if ($lp->razorpay_order_id)
+                        <div class="col-12">
+                            <div class="text-secondary" style="font-size: 0.72rem;">Razorpay Order ID</div>
+                            <div class="font-monospace text-secondary" style="font-size: 0.75rem;">{{ $lp->razorpay_order_id }}</div>
+                        </div>
+                    @endif
+                    @if ($lp->acquirer_rrn || $lp->acquirer_upi_txn_id)
+                        <div class="col-6">
+                            <div class="text-secondary" style="font-size: 0.72rem;">Bank / UPI Ref</div>
+                            <div class="font-monospace" style="font-size: 0.76rem;">{{ $lp->acquirer_rrn ?? $lp->acquirer_upi_txn_id }}</div>
+                        </div>
+                    @endif
+                    @if ($lp->verified_at)
+                        <div class="col-6">
+                            <div class="text-secondary" style="font-size: 0.72rem;">Verified At</div>
+                            <div>{{ $lp->verified_at->format('d M Y, h:i A') }}</div>
+                        </div>
+                    @endif
+                    @if ($lp->failure_reason)
+                        <div class="col-12">
+                            <div class="text-danger small">{{ $lp->failure_reason }}</div>
+                        </div>
+                    @endif
+                </div>
+            @endif
         </section>
             </div>
 

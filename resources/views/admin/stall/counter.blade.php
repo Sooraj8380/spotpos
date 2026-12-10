@@ -61,18 +61,20 @@
         $isBrowserAutoPrint = (bool) ($usesBrowserAutoPrint ?? ($effectiveDriver === 'stall_browser')) && $effectiveAutoPrint;
         $isDirectPrinter = ! $isSpotPull && in_array($effectiveDriver, ['windows_usb', 'network'], true);
         $isWindowsFallback = $effectiveDriver === 'windows_usb' && $isSpotPull;
+        $agentOnline = (bool) ($printerDiagnostics['agent_online'] ?? false);
         $paperMm = (int) ($printerConfig['paper_width'] ?? $currentEvent->printer_paper_width ?: 80);
         $displayPrinterName = ($printerConfig['printer_name'] ?? '') !== ''
             ? $printerConfig['printer_name']
             : ($effectiveDriver === 'windows_usb' ? 'Windows Default Printer' : ($currentEvent->name . ' Counter'));
+        $connectorDownloadUrl = route('admin.stall.print-agent.download', ['event_id' => $currentEvent->id]);
     @endphp
     <div class="saas-card mb-2">
         <div class="saas-card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge-soft {{ ($isBrowserAutoPrint || $isDirectPrinter || $isWindowsFallback) ? 'badge-soft-success' : 'badge-soft-secondary' }}" id="counterPrintStatusBadge">
+                <span class="badge-soft {{ $isWindowsFallback ? ($agentOnline ? 'badge-soft-success' : 'badge-soft-danger') : (($isBrowserAutoPrint || $isDirectPrinter) ? 'badge-soft-success' : 'badge-soft-secondary') }}" id="counterPrintStatusBadge">
                     <i class="bi bi-printer-fill me-1"></i>
                     @if ($isWindowsFallback)
-                        Headless USB Agent Queue (No Popup)
+                        {{ $agentOnline ? 'USB Print Connector Online' : 'USB Print Connector Offline' }}
                     @elseif ($effectiveDriver === 'windows_usb')
                         {{ $effectiveAutoPrint ? 'Direct USB Auto-Print (No Browser)' : 'Direct USB Printer (Manual)' }}
                     @elseif ($effectiveDriver === 'network')
@@ -87,13 +89,18 @@
                     <strong class="text-dark">{{ $displayPrinterName }}</strong>
                     &bull; {{ $paperMm }}mm Thermal
                     @if ($isWindowsFallback)
-                        <span class="badge-soft badge-soft-info ms-1">Raw ESC/POS &rarr; Windows Agent</span>
+                        <span class="badge-soft badge-soft-info ms-1">Direct USB ESC/POS</span>
                     @endif
                 </span>
                 <span class="badge-soft badge-soft-warning d-none" id="counterPendingPrintsBadge">0 Pending</span>
             </div>
 
             <div class="d-flex align-items-center gap-2 flex-wrap">
+                @if ($isWindowsFallback)
+                    <a href="{{ $connectorDownloadUrl }}" class="btn btn-sm {{ $agentOnline ? 'btn-outline-secondary' : 'btn-primary' }}" id="counterDownloadConnectorBtn">
+                        <i class="bi bi-download me-1"></i> {{ $agentOnline ? 'Re-download Connector' : 'Download Print Connector' }}
+                    </a>
+                @endif
                 @if ($isBrowserAutoPrint)
                     <div class="form-check form-switch mb-0 me-1">
                         <input class="form-check-input" type="checkbox" id="counterAutoPrintToggle" checked>
@@ -102,6 +109,11 @@
                     <button type="button" class="btn btn-sm btn-outline-success" id="pollPrintQueueBtn">
                         <i class="bi bi-printer me-1"></i> Check Queue
                     </button>
+                @endif
+                @if ($isStallHandler)
+                    <a href="{{ route('admin.stall.logs') }}" class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-journal-text me-1"></i> Print Logs
+                    </a>
                 @endif
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#silentPrintHelpModal">
                     <i class="bi bi-gear me-1"></i> Direct Print Setup
@@ -419,6 +431,8 @@
     $agentPrinterArg = trim((string) ($printerConfig['printer_name'] ?? $currentEvent->printer_name ?? ''));
     $agentLaunchCmd = 'scripts\\launch-stall-print-agent.bat "' . $liveServerUrl . '" "' . $currentEvent->code . '" "' . ($stallPrintAgentKey ?? '') . '"'
         . ($agentPrinterArg !== '' ? ' "' . $agentPrinterArg . '"' : '');
+    $agentSilentCmd = 'wscript.exe scripts\\start-stall-print-agent-silent.vbs "' . $liveServerUrl . '" "' . $currentEvent->code . '" "' . ($stallPrintAgentKey ?? '') . '"'
+        . ($agentPrinterArg !== '' ? ' "' . $agentPrinterArg . '"' : '');
 @endphp
 <!-- Silent Print Setup Modal -->
 <div class="modal fade" id="silentPrintHelpModal" tabindex="-1" aria-labelledby="silentPrintHelpModalLabel" aria-hidden="true">
@@ -431,29 +445,50 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body small">
-                <p class="text-secondary mb-2">
-                    Configure automatic token printing for <strong>{{ $currentEvent->name }}</strong>:
-                </p>
-                <ol class="ps-3 mb-3 d-flex flex-column gap-2">
-                    <li>
-                        <strong>Remote Live Server + Stall Windows USB Printer (Raw ESC/POS, No Popup — Recommended):</strong>
-                        Keep <em>Stall Printer Mode</em> on <strong>Direct Windows / USB Printer</strong> and run <code>scripts\launch-stall-print-agent.bat</code> on the stall Windows PC connected to your USB printer (e.g. <code>POS-80C</code>). It silently pulls raw ESC/POS bytes from this live server and prints the exact thermal receipt design with no Windows print dialog:
-                        <div class="bg-dark text-light rounded p-2 mt-1 font-monospace" style="font-size: 0.72rem; word-break: break-all;">{{ $agentLaunchCmd }}</div>
-                        <div class="text-secondary mt-1" style="font-size: 0.72rem;">
-                            Server URL: <code>{{ $liveServerUrl }}</code> &bull; Event Code: <code>{{ $currentEvent->code }}</code> &bull; Agent Key: <code>{{ $stallPrintAgentKey }}</code>
+                @if ($isWindowsFallback)
+                    <div class="alert alert-primary bg-primary-subtle border-0 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <div>
+                            <div class="fw-bold text-primary-emphasis">1-Click Windows Print Connector</div>
+                            <div class="text-secondary" style="font-size: 0.78rem;">
+                                Pre-configured for <strong>{{ $currentEvent->name }}</strong> &rarr; <strong>{{ $displayPrinterName }}</strong>. No commands or keys to type.
+                            </div>
                         </div>
-                    </li>
-                    <li>
-                        <strong>Local Windows Server (XAMPP):</strong>
-                        When SpotPOS itself runs on Windows, <strong>Direct Windows / USB Printer</strong> sends raw ESC/POS straight from PHP via <code>winspool.drv</code> with no agent needed.
-                    </li>
-                    <li>
-                        <strong>Browser Pull Auto-Print (Optional):</strong>
-                        Only needed if you intentionally set <em>Stall Printer Mode</em> to <strong>Browser Pull Auto-Print</strong> (use <code>scripts\launch-stall-kiosk-chrome.bat</code> for silent Chrome kiosk printing without the print dialog).
-                    </li>
-                </ol>
+                        <a href="{{ $connectorDownloadUrl }}" class="btn btn-sm btn-primary">
+                            <i class="bi bi-download me-1"></i> Download Print Connector (.zip)
+                        </a>
+                    </div>
+                    <ol class="ps-3 mb-3 d-flex flex-column gap-2">
+                        <li>
+                            <strong>Download on the stall PC:</strong> Click <strong>Download Print Connector (.zip)</strong> above on the Windows computer connected to <strong>{{ $displayPrinterName }}</strong>.
+                        </li>
+                        <li>
+                            <strong>Double-click once:</strong> Open the downloaded ZIP and double-click <code>Install-and-Start-Printer.bat</code>.
+                        </li>
+                        <li>
+                            <strong>Automatic background printing:</strong> It connects immediately, adds a Desktop shortcut, and auto-starts whenever Windows restarts.
+                        </li>
+                    </ol>
+                    <details class="mb-3">
+                        <summary class="text-secondary fw-medium" style="cursor: pointer; font-size: 0.76rem;">Advanced: Manual command-line launch (if running from server repo)</summary>
+                        <div class="mt-2">
+                            <div class="bg-dark text-light rounded p-2 font-monospace" style="font-size: 0.72rem; word-break: break-all;">{{ $agentLaunchCmd }}</div>
+                            <div class="text-secondary mt-1" style="font-size: 0.72rem;">Hidden background mode:</div>
+                            <div class="bg-dark text-light rounded p-2 mt-1 font-monospace" style="font-size: 0.72rem; word-break: break-all;">{{ $agentSilentCmd }}</div>
+                            <div class="text-secondary mt-1" style="font-size: 0.72rem;">
+                                Server URL: <code>{{ $liveServerUrl }}</code> &bull; Event Code: <code>{{ $currentEvent->code }}</code> &bull; Agent Key: <code>{{ $stallPrintAgentKey }}</code>
+                            </div>
+                        </div>
+                    </details>
+                @else
+                    <p class="text-secondary mb-2">
+                        Automatic token printing for <strong>{{ $currentEvent->name }}</strong>:
+                    </p>
+                    <p class="mb-3">
+                        SpotPOS is running directly on Windows and sends raw ESC/POS bytes straight from PHP to <code>{{ $displayPrinterName }}</code> via <code>winspool.drv</code> with no extra setup needed.
+                    </p>
+                @endif
                 <div class="alert alert-light border py-2 mb-0">
-                    <strong>Paper Roll:</strong> Configured for <strong>{{ $paperMm }}mm</strong> thermal ESC/POS alignment.
+                    <strong>Printer:</strong> Configured for <strong>{{ $displayPrinterName }}</strong> &bull; <strong>{{ $paperMm }}mm</strong> thermal ESC/POS.
                 </div>
             </div>
             <div class="modal-footer border-top">
@@ -596,7 +631,11 @@ document.addEventListener('DOMContentLoaded', function () {
                     </td>
                     <td class="small" style="max-width: 210px;">
                         <div class="text-truncate" title="${esc(itemsSummary)}">${itemsSummary || '—'}</div>
-                        <div class="text-secondary" style="font-size: 0.72rem;">${esc(currencySymbol + (t.total_amount || '0.00'))}</div>
+                        <div class="text-secondary" style="font-size: 0.72rem;">
+                            ${esc(currencySymbol + (t.total_amount || '0.00'))}
+                            ${t.payment_method ? ' &bull; ' + esc(t.payment_method) : ''}
+                            ${t.razorpay_payment_id ? ' &bull; <span class="font-monospace">' + esc(t.razorpay_payment_id) + '</span>' : ''}
+                        </div>
                     </td>
                     <td>${printBadge}</td>
                     <td class="text-end text-nowrap">
@@ -674,6 +713,17 @@ document.addEventListener('DOMContentLoaded', function () {
             renderSummary(data.summary);
             renderLiveTokens(data.tokens);
             renderPrintJobs(data.printer_jobs, data.counts.pending_prints);
+
+            if (data.printer_diagnostics && data.printer_diagnostics.uses_windows_agent && printStatusBadge) {
+                const online = Boolean(data.printer_diagnostics.agent_online);
+                printStatusBadge.className = 'badge-soft ' + (online ? 'badge-soft-success' : 'badge-soft-danger');
+                printStatusBadge.innerHTML = '<i class="bi bi-printer-fill me-1"></i> ' + (online ? 'USB Print Connector Online' : 'USB Print Connector Offline');
+                const dlBtn = document.getElementById('counterDownloadConnectorBtn');
+                if (dlBtn) {
+                    dlBtn.className = 'btn btn-sm ' + (online ? 'btn-outline-secondary' : 'btn-primary');
+                    dlBtn.innerHTML = '<i class="bi bi-download me-1"></i> ' + (online ? 'Re-download Connector' : 'Download Print Connector');
+                }
+            }
         } catch (e) {
             // Silent retry on next poll
         }
@@ -686,7 +736,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 window.SpotPosAutoPrinter.setEnabled(autoPrintToggle.checked, eventConfig.event_id);
             });
         }
-        window.SpotPosAutoPrinter.configure(eventConfig);
+        const currentPrinterState = window.SpotPosAutoPrinter.getState?.()?.config;
+        if (!currentPrinterState || currentPrinterState.event_id !== eventConfig.event_id || currentPrinterState.queue_url !== eventConfig.queue_url) {
+            window.SpotPosAutoPrinter.configure(eventConfig);
+        }
     }
 
     window.addEventListener('spotpos:autoprint-state', function (e) {

@@ -10,7 +10,7 @@
         <form method="GET" action="{{ route('admin.payments.index') }}" class="row g-2 align-items-end w-100">
             <div class="col-md-3">
                 <label class="form-label small fw-medium mb-1">Search</label>
-                <input type="text" name="search" value="{{ $search }}" class="form-control form-control-sm" placeholder="Razorpay Order/Payment ID or Order #...">
+                <input type="text" name="search" value="{{ $search }}" class="form-control form-control-sm" placeholder="Payment/Order ID, Token #, RRN...">
             </div>
             <div class="col-6 col-md-2">
                 <label class="form-label small fw-medium mb-1">Event / City</label>
@@ -54,10 +54,10 @@
         <table class="table table-hover mb-0">
             <thead>
                 <tr>
-                    <th>Order #</th>
+                    <th>Order # / Token</th>
                     <th>Event / City</th>
-                    <th>Razorpay Order ID</th>
-                    <th>Razorpay Payment ID</th>
+                    <th>Razorpay Order / Payment ID</th>
+                    <th>RRN / Ref</th>
                     <th class="text-end">Amount</th>
                     <th>Method</th>
                     <th>Status</th>
@@ -67,11 +67,15 @@
             </thead>
             <tbody>
                 @forelse ($payments as $payment)
+                    @php($issuedToken = $payment->token_number ?? $payment->order?->token_number)
                     <tr>
                         <td>
                             <a href="{{ route('admin.orders.show', $payment->order) }}" class="fw-semibold text-decoration-none">
                                 {{ $payment->order->order_number }}
                             </a>
+                            @if ($issuedToken)
+                                <div class="small fw-bold text-primary">{{ $issuedToken }}</div>
+                            @endif
                         </td>
                         <td>
                             @if ($payment->order?->event)
@@ -81,15 +85,19 @@
                                 <span class="badge-soft badge-soft-secondary">General</span>
                             @endif
                         </td>
-                        <td class="font-monospace small">{{ $payment->razorpay_order_id ?? '—' }}</td>
-                        <td class="font-monospace small">{{ $payment->razorpay_payment_id ?? '—' }}</td>
+                        <td class="font-monospace small">
+                            <div>{{ $payment->razorpay_order_id ?? '—' }}</div>
+                            <div class="text-secondary" style="font-size: 0.72rem;">{{ $payment->razorpay_payment_id ?? '—' }}</div>
+                        </td>
+                        <td class="font-monospace small text-secondary">{{ $payment->acquirer_rrn ?? $payment->acquirer_upi_txn_id ?? '—' }}</td>
                         <td class="text-end fw-bold">
                             {{ $currencySymbol }}{{ number_format((float) $payment->amount, 2) }}
+                            <span class="badge-soft badge-soft-secondary ms-1" style="font-size: 0.65rem;">{{ strtoupper($payment->gateway_mode ?? 'test') }}</span>
                             @if ($payment->refunded_amount > 0)
                                 <div class="text-danger" style="font-size: 0.72rem;">Refunded: {{ $currencySymbol }}{{ number_format((float) $payment->refunded_amount, 2) }}</div>
                             @endif
                         </td>
-                        <td class="text-uppercase small text-secondary">{{ $payment->payment_method ?? '—' }}</td>
+                        <td class="small text-secondary">{{ $payment->methodSummary() }}</td>
                         <td><span class="badge-soft {{ $payment->statusBadgeClass() }}">{{ ucfirst($payment->status) }}</span></td>
                         <td class="small text-secondary">{{ ($payment->payment_date ?? $payment->created_at)->format('d M Y, h:i A') }}</td>
                         <td class="text-end">

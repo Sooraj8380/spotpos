@@ -24,6 +24,11 @@ Route::get('/', function (Request $request) {
         return redirect()->route('shop.index', ['event' => $request->query('event')]);
     }
 
+    $user = $request->user();
+    if ($user && method_exists($user, 'isStallHandler') && $user->isStallHandler()) {
+        return redirect()->route('admin.stall.counter');
+    }
+
     return redirect()->route('admin.dashboard');
 });
 
@@ -51,9 +56,11 @@ Route::prefix('admin')->middleware('prevent.back')->group(function (): void {
 
         // Spot Counter Console & Event-Scoped Print Queue
         Route::get('/stall/counter', [StallCounterController::class, 'index'])->name('stall.counter');
+        Route::get('/stall/logs', [StallCounterController::class, 'logs'])->name('stall.logs');
         Route::post('/stall/switch-event', [StallCounterController::class, 'switchEvent'])->name('stall.switch-event');
         Route::get('/stall/feed', [StallCounterController::class, 'feed'])->name('stall.feed');
         Route::get('/stall/print-queue', [StallCounterController::class, 'printQueue'])->name('stall.print-queue');
+        Route::get('/stall/print-agent/download', [StallCounterController::class, 'downloadPrintAgent'])->name('stall.print-agent.download');
         Route::post('/stall/print-jobs/{printerJob}/ack', [StallCounterController::class, 'ackPrintJob'])->name('stall.print-jobs.ack');
         Route::post('/stall/print-jobs/{printerJob}/retry', [StallCounterController::class, 'retryPrintJob'])->name('stall.print-jobs.retry');
         Route::patch('/stall/events/{event}/products/{product}/toggle-stock', [StallCounterController::class, 'toggleProductStock'])->name('stall.products.toggle-stock');

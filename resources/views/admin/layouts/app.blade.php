@@ -19,7 +19,7 @@
 <div class="admin-wrapper">
     <!-- Left Sidebar -->
     <aside class="admin-sidebar" id="adminSidebar">
-        <a href="{{ route('admin.dashboard') }}" class="sidebar-brand">
+        <a href="{{ auth()->user()?->isStallHandler() ? route('admin.stall.counter') : route('admin.dashboard') }}" class="sidebar-brand">
             <div class="sidebar-brand-icon">
                 <i class="bi bi-qr-code-scan"></i>
             </div>
@@ -34,14 +34,18 @@
             @php($isSuperNav = $navUser && $navUser->isSuperAdmin())
 
             <div class="sidebar-section-label">Operations</div>
-            <a href="{{ route('admin.dashboard') }}" class="sidebar-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
-                <i class="bi bi-grid-1x2-fill"></i>
-                <span>Dashboard</span>
-            </a>
-            <a href="{{ route('admin.stall.counter') }}" class="sidebar-link {{ request()->routeIs('admin.stall.*') ? 'active' : '' }}">
-                <i class="bi bi-display-fill"></i>
-                <span>Spot Counter</span>
-            </a>
+            @if ($isSuperNav)
+                <a href="{{ route('admin.dashboard') }}" class="sidebar-link {{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">
+                    <i class="bi bi-grid-1x2-fill"></i>
+                    <span>Dashboard</span>
+                </a>
+            @endif
+            @if ($navUser && $navUser->isStallHandler())
+                <a href="{{ route('admin.stall.counter') }}" class="sidebar-link {{ request()->routeIs('admin.stall.counter') ? 'active' : '' }}">
+                    <i class="bi bi-display-fill"></i>
+                    <span>Spot Counter</span>
+                </a>
+            @endif
             @if ($isSuperNav)
                 <a href="{{ route('admin.products.index') }}" class="sidebar-link {{ request()->routeIs('admin.products.*') ? 'active' : '' }}">
                     <i class="bi bi-box-seam-fill"></i>
@@ -82,6 +86,14 @@
                 <a href="{{ route('admin.settings.index') }}" class="sidebar-link {{ request()->routeIs('admin.settings.*') ? 'active' : '' }}">
                     <i class="bi bi-gear-fill"></i>
                     <span>Settings</span>
+                </a>
+            @endif
+
+            @if ($navUser && $navUser->isStallHandler())
+                <div class="sidebar-section-label mt-3">Logs</div>
+                <a href="{{ route('admin.stall.logs') }}" class="sidebar-link {{ request()->routeIs('admin.stall.logs') ? 'active' : '' }}">
+                    <i class="bi bi-journal-text"></i>
+                    <span>Logs</span>
                 </a>
             @endif
 

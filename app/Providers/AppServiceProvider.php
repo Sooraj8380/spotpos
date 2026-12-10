@@ -43,10 +43,11 @@ class AppServiceProvider extends ServiceProvider
                 $user = Auth::user();
                 if ($user && method_exists($user, 'isStallHandler') && $user->isStallHandler()) {
                     $accessibleIds = $user->accessibleEventIds(false);
+                    $activeIds = $user->accessibleEventIds(true);
                     $sessionEventId = (int) session('active_stall_event_id', 0);
-                    $scopedEventId = ($sessionEventId > 0 && in_array($sessionEventId, $accessibleIds, true))
+                    $scopedEventId = ($sessionEventId > 0 && in_array($sessionEventId, $activeIds, true))
                         ? $sessionEventId
-                        : ($user->accessibleEventIds(true)[0] ?? ($accessibleIds[0] ?? null));
+                        : ($activeIds[0] ?? (($sessionEventId > 0 && in_array($sessionEventId, $accessibleIds, true)) ? $sessionEventId : ($accessibleIds[0] ?? null)));
 
                     if ($scopedEventId) {
                         $event = Event::query()->find($scopedEventId);

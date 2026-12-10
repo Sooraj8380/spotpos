@@ -123,10 +123,6 @@ class SettingService
     private function envFallback(string $key, mixed $default): mixed
     {
         return match ($key) {
-            'razorpay_mode' => config('services.razorpay.mode', $default),
-            'razorpay_key_id' => config('services.razorpay.key_id', $default),
-            'razorpay_key_secret' => config('services.razorpay.key_secret', $default),
-            'razorpay_webhook_secret' => config('services.razorpay.webhook_secret', $default),
             'printer_driver' => config('services.printer.driver', $default),
             'printer_name' => config('services.printer.name', $default),
             'printer_connection' => config('services.printer.connection', $default),

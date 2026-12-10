@@ -77,11 +77,18 @@ class LoginController extends Controller
         $request->session()->regenerate();
         $user->clearFailedLogins();
 
-        $defaultRoute = $user->isStallHandler()
-            ? route('admin.stall.counter')
-            : route('admin.dashboard');
+        if ($user->isStallHandler()) {
+            $intended = (string) $request->session()->get('url.intended', '');
+            $intendedPath = $intended !== '' ? (string) parse_url($intended, PHP_URL_PATH) : '';
+            if ($intendedPath === '' || preg_match('#/admin/dashboard/?$#', $intendedPath) || preg_match('#/admin/?$#', $intendedPath)) {
+                $request->session()->forget('url.intended');
+            }
 
-        return redirect()->intended($defaultRoute)
+            return redirect()->intended(route('admin.stall.counter'))
+                ->with('success', 'Welcome back, ' . $user->name . '!');
+        }
+
+        return redirect()->intended(route('admin.dashboard'))
             ->with('success', 'Welcome back, ' . $user->name . '!');
     }
 

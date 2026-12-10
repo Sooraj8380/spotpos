@@ -142,7 +142,8 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             const data = await res.json();
             const order = data.order || {};
-            const currency = escapeHtml(data.currency || '₹');
+            const rawCurrency = String(data.currency || '₹');
+            const currency = escapeHtml(rawCurrency === '₹' ? 'INR ' : rawCurrency);
             const paperWidth = Number(data.paper_width || 80) <= 58 ? 58 : 80;
             const shopName = String(data.shop_name || 'SpotPOS Cafe & Bistro').toUpperCase();
             const paymentLabel = String(
@@ -164,10 +165,25 @@ document.addEventListener('DOMContentLoaded', function () {
                 tokenOrderBtn.classList.remove('d-none');
             }
 
-            const eventHtml = data.event
+            const eventHeaderHtml = data.event
                 ? `
                     <div class="center stall-name">${escapeHtml(String(data.event.name || '').toUpperCase())}</div>
                     <div class="center stall-sub">${escapeHtml(String(data.event.place || '').toUpperCase())} (${escapeHtml(data.event.code || '')})</div>
+                `
+                : '';
+
+            const eventMetaHtml = data.event
+                ? `
+                    <tr>
+                        <td class="meta-label">Event</td>
+                        <td class="meta-sep">:</td>
+                        <td class="meta-val">${escapeHtml(data.event.name || '—')}</td>
+                    </tr>
+                    <tr>
+                        <td class="meta-label">City</td>
+                        <td class="meta-sep">:</td>
+                        <td class="meta-val">${escapeHtml(data.event.place || '—')}</td>
+                    </tr>
                 `
                 : '';
 
@@ -187,29 +203,35 @@ document.addEventListener('DOMContentLoaded', function () {
                 : '<tr><td colspan="2" class="center">No items found.</td></tr>';
 
             const notesHtml = order.notes
-                ? `<div class="notes-box"><span class="bold">Note:</span> ${escapeHtml(order.notes)}</div>`
+                ? `
+                    <div class="divider"></div>
+                    <table class="meta-table">
+                        <tr>
+                            <td class="meta-label">Note</td>
+                            <td class="meta-sep">:</td>
+                            <td class="meta-val">${escapeHtml(order.notes)}</td>
+                        </tr>
+                    </table>
+                `
                 : '';
 
             tokenBodyEl.innerHTML = `
                 <div class="thermal-ticket-preview ${paperWidth === 58 ? 'is-58mm' : 'is-80mm'}">
                     <div class="center shop-name">${escapeHtml(shopName)}</div>
-                    ${eventHtml}
+                    ${eventHeaderHtml}
+                    ${reprintHtml}
 
                     <div class="divider"></div>
                     <div class="center token-label">ORDER TOKEN</div>
                     <div class="token-box">${escapeHtml(data.token_number || '—')}</div>
-                    ${reprintHtml}
+                    <div class="divider"></div>
 
                     <table class="meta-table">
+                        ${eventMetaHtml}
                         <tr>
                             <td class="meta-label">Order No</td>
                             <td class="meta-sep">:</td>
-                            <td class="meta-val bold">${escapeHtml(order.order_number || '—')}</td>
-                        </tr>
-                        <tr>
-                            <td class="meta-label">Issued</td>
-                            <td class="meta-sep">:</td>
-                            <td class="meta-val">${escapeHtml(data.issued_at || '—')}</td>
+                            <td class="meta-val">${escapeHtml(order.order_number || '—')}</td>
                         </tr>
                         <tr>
                             <td class="meta-label">Customer</td>
@@ -217,13 +239,18 @@ document.addEventListener('DOMContentLoaded', function () {
                             <td class="meta-val">${escapeHtml(order.customer_name || '—')}</td>
                         </tr>
                         <tr>
+                            <td class="meta-label">Date</td>
+                            <td class="meta-sep">:</td>
+                            <td class="meta-val">${escapeHtml(data.issued_at || '—')}</td>
+                        </tr>
+                        <tr>
                             <td class="meta-label">Payment</td>
                             <td class="meta-sep">:</td>
-                            <td class="meta-val bold">${escapeHtml(paymentLabel)}</td>
+                            <td class="meta-val">${escapeHtml(paymentLabel)}</td>
                         </tr>
                     </table>
 
-                    <div style="margin-top: 5px;">
+                    <div style="margin-top: 6px;">
                         <table class="items-table">
                             <thead>
                                 <tr>
@@ -239,12 +266,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     <table class="summary-table">
                         <tr>
-                            <td>Total Items</td>
+                            <td>Total Items:</td>
                             <td class="right">${escapeHtml(totalItems)}</td>
                         </tr>
                         <tr>
-                            <td class="bold">Total Paid</td>
-                            <td class="right">${currency}${escapeHtml(order.total_amount || '0.00')}</td>
+                            <td class="bold">Total Paid:</td>
+                            <td class="right bold">${currency}${escapeHtml(order.total_amount || '0.00')}</td>
                         </tr>
                     </table>
 
@@ -977,6 +1004,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 pollNow();
             }
         });
+
+        if (topbarPill) {
+            topbarPill.style.cursor = 'pointer';
+            topbarPill.addEventListener('click', function () {
+                if (!config || !config.auto_print || !config.event_id) return;
+                const nextEnabled = !isEnabled(config.event_id);
+                setEnabled(nextEnabled, config.event_id);
+                const toggleEl = document.getElementById('counterAutoPrintToggle');
+                if (toggleEl) {
+                    toggleEl.checked = nextEnabled;
+                }
+            });
+        }
 
         const bootstrapEl = document.getElementById('spotposAutoPrintBootstrap');
         if (bootstrapEl) {

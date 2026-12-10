@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Payment extends Model
 {
@@ -24,13 +25,34 @@ class Payment extends Model
 
     protected $fillable = [
         'order_id',
+        'token_id',
+        'token_number',
+        'idempotency_key',
         'razorpay_order_id',
         'razorpay_payment_id',
         'razorpay_signature',
         'amount',
+        'fee_amount',
+        'tax_amount',
         'currency',
+        'gateway_mode',
         'payment_method',
+        'vpa',
+        'bank',
+        'wallet',
+        'card_network',
+        'card_last4',
+        'card_type',
+        'acquirer_rrn',
+        'acquirer_upi_txn_id',
+        'acquirer_auth_code',
+        'payer_email',
+        'payer_contact',
         'status',
+        'gateway_status',
+        'captured',
+        'captured_at',
+        'razorpay_created_at',
         'refunded_amount',
         'refund_id',
         'refunded_at',
@@ -38,10 +60,15 @@ class Payment extends Model
         'verification_payload',
         'webhook_payload',
         'failure_reason',
+        'error_code',
+        'error_source',
+        'error_step',
+        'error_reason',
         'payment_date',
     ];
 
     protected $hidden = [
+        'idempotency_key',
         'razorpay_signature',
         'verification_payload',
         'webhook_payload',
@@ -49,7 +76,12 @@ class Payment extends Model
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'fee_amount' => 'decimal:2',
+        'tax_amount' => 'decimal:2',
         'refunded_amount' => 'decimal:2',
+        'captured' => 'boolean',
+        'captured_at' => 'datetime',
+        'razorpay_created_at' => 'datetime',
         'refunded_at' => 'datetime',
         'verified_at' => 'datetime',
         'payment_date' => 'datetime',
@@ -60,6 +92,44 @@ class Payment extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function token(): BelongsTo
+    {
+        return $this->belongsTo(Token::class);
+    }
+
+    public function logs(): HasMany
+    {
+        return $this->hasMany(PaymentLog::class)->latest('id');
+    }
+
+    public function methodSummary(): string
+    {
+        $method = strtoupper((string) ($this->payment_method ?? ''));
+        if ($method === '') {
+            return '—';
+        }
+
+        if ($this->vpa) {
+            return $method . ' (' . $this->vpa . ')';
+        }
+
+        if ($this->card_last4) {
+            $cardParts = array_filter([$this->card_network, '•••• ' . $this->card_last4]);
+
+            return $method . ' (' . implode(' ', $cardParts) . ')';
+        }
+
+        if ($this->bank) {
+            return $method . ' (' . strtoupper($this->bank) . ')';
+        }
+
+        if ($this->wallet) {
+            return $method . ' (' . strtoupper($this->wallet) . ')';
+        }
+
+        return $method;
     }
 
     public function statusBadgeClass(): string

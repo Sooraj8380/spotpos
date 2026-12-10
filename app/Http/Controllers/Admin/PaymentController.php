@@ -28,13 +28,15 @@ class PaymentController extends Controller
         $eventId = $this->resolveEventFilterString($request);
 
         $payments = Payment::query()
-            ->with(['order.event'])
+            ->with(['order.event', 'order.token', 'token'])
             ->when($eventId === 'general', fn ($q) => $q->whereHas('order', fn ($oq) => $oq->whereNull('event_id')))
             ->when(ctype_digit($eventId), fn ($q) => $q->whereHas('order', fn ($oq) => $oq->where('event_id', (int) $eventId)))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($sub) use ($search): void {
                     $sub->where('razorpay_order_id', 'like', "%{$search}%")
                         ->orWhere('razorpay_payment_id', 'like', "%{$search}%")
+                        ->orWhere('token_number', 'like', "%{$search}%")
+                        ->orWhere('acquirer_rrn', 'like', "%{$search}%")
                         ->orWhereHas('order', function ($q) use ($search): void {
                             $q->where('order_number', 'like', "%{$search}%")
                                 ->orWhere('customer_name', 'like', "%{$search}%");
@@ -56,35 +58,90 @@ class PaymentController extends Controller
 
     public function show(Payment $payment): View
     {
-        $payment->load(['order.items', 'order.token', 'order.event']);
+        $payment->load(['order.items', 'order.token', 'order.event', 'token', 'logs']);
         $this->authorizeResourceEvent($payment->order?->event_id);
 
         return view('admin.payments.show', compact('payment'));
     }
 
-    public function syncFromGateway(Payment $payment): RedirectResponse
+    public function syncFromGateway(Request $request, Payment $payment): RedirectResponse
     {
         $payment->loadMissing('order');
         $this->authorizeResourceEvent($payment->order?->event_id);
-        if (! $payment->razorpay_payment_id) {
-            return back()->with('error', 'No Razorpay Payment ID exists on this transaction to verify.');
+
+        if (! $payment->razorpay_payment_id && ! $payment->razorpay_order_id) {
+            return back()->with('error', 'No Razorpay Order ID or Payment ID exists on this transaction to verify.');
         }
 
         try {
-            $details = $this->razorpayService->fetchGatewayPayment($payment->razorpay_payment_id);
+            $details = null;
+
+            if ($payment->razorpay_payment_id) {
+                $details = $this->razorpayService->fetchGatewayPayment(
+                    $payment->razorpay_payment_id,
+                    $payment,
+                    'admin_sync',
+                    $request->ip()
+                );
+            } elseif ($payment->razorpay_order_id) {
+                $attempts = $this->razorpayService->fetchGatewayOrderPayments(
+                    $payment->razorpay_order_id,
+                    $payment,
+                    'admin_sync',
+                    $request->ip()
+                );
+
+                $details = collect($attempts)->firstWhere('status', 'captured')
+                    ?? collect($attempts)->firstWhere('status', 'authorized')
+                    ?? collect($attempts)->last();
+            }
+
+            if (! is_array($details) || empty($details['id'])) {
+                return back()->with('warning', 'No payment attempt found at Razorpay for this order yet.');
+            }
+
             if (($details['order_id'] ?? null) !== $payment->razorpay_order_id) {
                 return back()->with('error', 'Gateway payment does not match this Razorpay order ID.');
+            }
+
+            if (($details['status'] ?? null) === 'authorized' && $payment->order) {
+                $expectedPaise = (int) round((float) $payment->order->total_amount * 100);
+                $details = $this->razorpayService->captureGatewayPayment(
+                    $details['id'],
+                    $expectedPaise,
+                    strtoupper((string) ($payment->currency ?: 'INR')),
+                    $payment,
+                    'admin_sync',
+                    $request->ip()
+                );
             }
 
             if (($details['status'] ?? null) === 'captured') {
                 $this->razorpayService->processVerifiedPayment(
                     $payment->razorpay_order_id,
-                    $payment->razorpay_payment_id,
+                    $details['id'],
                     null,
-                    $details
+                    $details,
+                    null,
+                    'admin_sync',
+                    $request->ip()
                 );
 
-                return back()->with('success', 'Payment verified and reconciled with Razorpay.');
+                return back()->with('success', 'Payment verified with Razorpay and token issued.');
+            }
+
+            if (($details['status'] ?? null) === 'failed') {
+                $this->razorpayService->markPaymentFailed(
+                    $payment->razorpay_order_id,
+                    $details['id'],
+                    $details['error_description'] ?? 'Gateway reported failed payment.',
+                    null,
+                    $details,
+                    'admin_sync',
+                    $request->ip()
+                );
+
+                return back()->with('warning', 'Gateway payment failed: ' . ($details['error_description'] ?? 'Failed'));
             }
 
             return back()->with('warning', 'Gateway payment status is currently: ' . ($details['status'] ?? 'unknown'));
@@ -108,12 +165,17 @@ class PaymentController extends Controller
             'refund_id' => ['nullable', 'string', 'max:100'],
         ]);
 
-        $this->razorpayService->recordRefund(
-            $payment,
-            (float) $validated['refund_amount'],
-            $validated['refund_id'] ?? ('rfnd_manual_' . $payment->id)
-        );
+        try {
+            $this->razorpayService->initiateGatewayRefund(
+                $payment,
+                (float) $validated['refund_amount'],
+                ! empty($validated['refund_id']) ? $validated['refund_id'] : null,
+                $request->ip()
+            );
 
-        return back()->with('success', 'Refund recorded and order status updated.');
+            return back()->with('success', 'Refund processed with Razorpay and order status updated.');
+        } catch (Throwable $e) {
+            return back()->with('error', 'Refund failed: ' . $e->getMessage());
+        }
     }
 }

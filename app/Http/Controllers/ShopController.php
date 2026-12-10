@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\V1\QrOrderingController;
 use App\Models\Event;
 use App\Models\Order;
 use App\Models\Product;
+use App\Services\RazorpayService;
 use App\Services\SettingService;
 use App\Support\PublicMedia;
 use Illuminate\Http\Request;
@@ -13,8 +14,10 @@ use Illuminate\View\View;
 
 class ShopController extends Controller
 {
-    public function __construct(private readonly SettingService $settings)
-    {
+    public function __construct(
+        private readonly SettingService $settings,
+        private readonly RazorpayService $razorpayService
+    ) {
     }
 
     /**
@@ -37,13 +40,12 @@ class ShopController extends Controller
     {
         $context = $this->resolveShopContext($request);
         $products = $this->loadMenuProducts($context['event'], $context['eventStatus']);
-        $razorpayKeyId = (string) $this->settings->get('razorpay_key_id', '');
-        $razorpayKeySecret = (string) $this->settings->get('razorpay_key_secret', '');
 
         return view('shop.checkout', array_merge($context, [
             'products' => $products,
-            'razorpayKeyId' => $razorpayKeyId,
-            'razorpayConfigured' => $razorpayKeyId !== '' && $razorpayKeySecret !== '',
+            'razorpayKeyId' => $this->razorpayService->keyId(),
+            'razorpayMode' => $this->razorpayService->gatewayMode(),
+            'razorpayConfigured' => $this->razorpayService->isConfigured(),
         ]));
     }
 
