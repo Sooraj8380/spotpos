@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Setting;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 use Throwable;
 
 class SettingService
@@ -92,6 +93,17 @@ class SettingService
     public function clearCache(): void
     {
         Cache::forget(self::CACHE_KEY);
+    }
+
+    public function ensureStallPrintAgentKey(): string
+    {
+        $key = trim((string) ($this->get('stall_print_agent_secret', '') ?: config('services.stall_print.secret', '')));
+        if ($key === '') {
+            $key = Str::random(40);
+            $this->set('stall_print_agent_secret', $key, 'printer', true, true);
+        }
+
+        return $key;
     }
 
     private function maskValue(string $value): string

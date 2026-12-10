@@ -422,4 +422,119 @@ class StallAutoPrintQueueTest extends TestCase
         $tokenId = $orderRes->json('data.order.token.id');
         $this->assertSame(1, Token::query()->findOrFail($tokenId)->printed_count);
     }
+
+    public function test_windows_usb_mode_routes_to_stall_pull_queue_when_server_is_not_windows(): void
+    {
+        Setting::query()->whereIn('key', ['razorpay_key_id', 'razorpay_key_secret'])->delete();
+        config([
+            'services.razorpay.key_id' => '',
+            'services.razorpay.key_secret' => '',
+            'services.thermal_printer.windows_fake' => null,
+            'services.thermal_printer.direct_windows_supported' => false,
+        ]);
+
+        $product = Product::create([
+            'name' => 'Masala Chai',
+            'price' => 40.00,
+            'gst_percentage' => 0,
+            'discount_percentage' => 0,
+            'stock_status' => Product::STOCK_IN_STOCK,
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $event = Event::create([
+            'code' => 'EVT-LINUX1',
+            'token_prefix' => 'LNX',
+            'name' => 'Linux Hosted Event',
+            'place' => 'Chennai',
+            'address' => 'OMR',
+            'phone_number' => '9876543210',
+            'qr_payload' => route('shop.index', ['event' => 'EVT-LINUX1']),
+            'is_active' => true,
+            'printer_mode' => Event::PRINTER_MODE_WINDOWS_USB,
+            'printer_name' => 'POS-80C',
+            'printer_paper_width' => 80,
+            'printer_auto_print' => true,
+        ]);
+        $event->products()->attach($product->id, ['stock_status' => Product::STOCK_IN_STOCK]);
+
+        $handler = $this->createStallHandler('linuxhandler@example.com', $event);
+
+        $orderRes = $this->postJson('/api/v1/orders', [
+            'event_code' => $event->code,
+            'customer_name' => 'QR Buyer',
+            'customer_mobile' => '9876543218',
+            'items' => [['product_id' => $product->id, 'quantity' => 1]],
+        ]);
+        $orderRes->assertCreated();
+
+        $job = PrinterJob::query()->where('event_id', $event->id)->firstOrFail();
+        $this->assertSame(PrinterJob::DISPATCH_SPOT_PULL, $job->dispatch_mode);
+        $this->assertSame(PrinterJob::STATUS_PENDING, $job->status);
+        $this->assertNull($job->error_message);
+        $this->assertStringContainsString('LNX-001', (string) $job->payload);
+
+        // Manual print action on a Linux host queues cleanly instead of failing with a Windows-host error
+        $tokenId = $orderRes->json('data.order.token.id');
+        $this->actingAs($handler)
+            ->postJson(route('admin.tokens.print', $tokenId))
+            ->assertOk()
+            ->assertJsonPath('status', PrinterJob::STATUS_PENDING);
+
+        // Stall counter keeps browser print popup disabled so the headless USB agent claims the raw ESC/POS jobs
+        $counterPage = $this->actingAs($handler)->get(route('admin.stall.counter'));
+        $counterPage->assertOk();
+        $counterPage->assertDontSee('Browser Pull Active', false);
+        $counterPage->assertSee('Headless USB Agent Queue (No Popup)', false);
+        $counterPage->assertSee('"auto_print":false', false);
+
+        // Headless Windows print agent pulls and acknowledges the queued raw ESC/POS jobs
+        $agentKey = app(\App\Services\SettingService::class)->ensureStallPrintAgentKey();
+        $queueRes = $this->withHeaders(['X-Stall-Print-Key' => $agentKey])
+            ->getJson('/api/v1/stall-print/queue?event=' . $event->code);
+        $queueRes->assertOk();
+        $queueRes->assertJsonCount(2, 'jobs');
+        $decoded = base64_decode((string) $queueRes->json('jobs.0.payload_base64'), true);
+        $this->assertNotFalse($decoded);
+        $this->assertStringContainsString('LNX-001', $decoded);
+
+        $firstJobId = $queueRes->json('jobs.0.id');
+        $this->withHeaders(['X-Stall-Print-Key' => $agentKey])
+            ->postJson("/api/v1/stall-print/jobs/{$firstJobId}/ack", [
+                'status' => 'success',
+                'printer_name' => 'POS-80C',
+            ])
+            ->assertOk()
+            ->assertJsonPath('job.status', PrinterJob::STATUS_SUCCESS);
+    }
+
+    public function test_event_form_defaults_to_windows_usb_even_when_server_is_not_windows(): void
+    {
+        config([
+            'services.thermal_printer.windows_fake' => null,
+            'services.thermal_printer.direct_windows_supported' => false,
+        ]);
+
+        Storage::fake('public');
+        $admin = User::create([
+            'name' => 'Admin NonWindows',
+            'email' => 'adminlinux@example.com',
+            'password' => 'StrongPass@123',
+            'role' => User::ROLE_ADMIN,
+            'is_admin' => true,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)->post(route('admin.events.store'), [
+            'name' => 'Default Linux Mode Event',
+            'place' => 'Pune',
+            'address' => 'Hinjewadi',
+            'phone_number' => '9876543211',
+            'is_active' => '1',
+        ])->assertRedirect(route('admin.events.index'));
+
+        $event = Event::query()->where('name', 'Default Linux Mode Event')->firstOrFail();
+        $this->assertSame(Event::PRINTER_MODE_WINDOWS_USB, $event->printer_mode);
+    }
 }

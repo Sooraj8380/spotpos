@@ -49,6 +49,36 @@ class ThermalPrinterService
         return (bool) $config['auto_print'];
     }
 
+    public function isDirectWindowsSpoolerSupported(): bool
+    {
+        if (is_callable(config('services.thermal_printer.windows_fake'))) {
+            return true;
+        }
+
+        $override = config('services.thermal_printer.direct_windows_supported');
+        if ($override !== null) {
+            return (bool) $override;
+        }
+
+        return PHP_OS_FAMILY === 'Windows';
+    }
+
+    public function isSpotPullDriver(string $driver): bool
+    {
+        if ($driver === 'stall_browser') {
+            return true;
+        }
+
+        // Direct Windows USB spooler printing cannot execute on a non-Windows (Linux) host;
+        // route jobs through the Stall Pull Queue so the headless Windows USB agent prints them.
+        return $driver === 'windows_usb' && ! $this->isDirectWindowsSpoolerSupported();
+    }
+
+    public function isBrowserAutoPrintDriver(string $driver): bool
+    {
+        return $driver === 'stall_browser';
+    }
+
     /**
      * Resolve effective printer settings for an order:
      * Event-level settings take precedence unless set to inherit global settings.
@@ -58,8 +88,17 @@ class ThermalPrinterService
     public function resolvePrinterConfig(Order $order): array
     {
         $order->loadMissing('event');
-        $event = $order->event;
 
+        return $this->resolvePrinterConfigForEvent($order->event);
+    }
+
+    /**
+     * Resolve effective printer settings for an event (or global defaults when null/inherited).
+     *
+     * @return array{driver: string, printer_name: string, connection: string, ip: string, port: int, paper_width: int, auto_print: bool}
+     */
+    public function resolvePrinterConfigForEvent(?Event $event): array
+    {
         if ($event && $event->printer_mode && $event->printer_mode !== Event::PRINTER_MODE_INHERIT_GLOBAL) {
             $mode = $event->printer_mode;
             $driver = match ($mode) {
@@ -93,11 +132,17 @@ class ThermalPrinterService
 
         $globalDriver = (string) $this->settings->get('printer_driver', 'log');
         $globalName = trim((string) $this->settings->get('printer_name', $globalDriver === 'windows_usb' ? '' : 'POS-80 Thermal'));
+        $defaultConnection = match ($globalDriver) {
+            'windows_usb' => 'usb',
+            'stall_browser' => 'browser',
+            'network' => 'network',
+            default => 'log',
+        };
 
         return [
             'driver' => $globalDriver,
             'printer_name' => $globalName,
-            'connection' => (string) $this->settings->get('printer_connection', $globalDriver === 'windows_usb' ? 'usb' : 'network'),
+            'connection' => (string) $this->settings->get('printer_connection', $defaultConnection),
             'ip' => trim((string) $this->settings->get('printer_ip', '192.168.1.100')),
             'port' => (int) $this->settings->get('printer_port', 9100),
             'paper_width' => (int) $this->settings->get('printer_paper_width', 80),
@@ -118,7 +163,7 @@ class ThermalPrinterService
     ): PrinterJob {
         $config = $this->resolvePrinterConfig($order);
         $driver = $config['driver'];
-        $dispatchMode = $driver === 'stall_browser'
+        $dispatchMode = $this->isSpotPullDriver($driver)
             ? PrinterJob::DISPATCH_SPOT_PULL
             : PrinterJob::DISPATCH_SERVER;
 

@@ -10,6 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Continue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 $baseUrl = $ServerUrl.TrimEnd('/')
 $rawPrintScript = Join-Path $PSScriptRoot 'windows-raw-print.ps1'
 
@@ -36,7 +37,7 @@ while ($true) {
         foreach ($job in @($res.jobs)) {
             $label = if ($job.token_number) { $job.token_number } else { $job.order_number }
             $targetPrinter = if ($PrinterName.Trim() -ne '') { $PrinterName.Trim() } elseif ($job.printer_name) { [string]$job.printer_name } else { '' }
-            $ackUri = [string]$job.ack_url
+            $ackUri = if ($job.id) { "$baseUrl/api/v1/stall-print/jobs/$($job.id)/ack" } else { [string]$job.ack_url }
 
             $tmpFile = [System.IO.Path]::GetTempFileName()
             try {
@@ -45,7 +46,8 @@ while ($true) {
 
                 $output = & $rawPrintScript -PrinterName $targetPrinter -PayloadFile $tmpFile -DocName "SpotPOS-$label" 2>&1
                 if ($LASTEXITCODE -eq 0) {
-                    $resolvedPrinter = ($output | Select-Object -First 1) -replace '^OK:', ''
+                    $okLine = $output | Where-Object { [string]$_ -like 'OK:*' } | Select-Object -First 1
+                    $resolvedPrinter = if ($okLine) { ([string]$okLine -replace '^OK:', '').Trim() } else { $targetPrinter }
                     $ackBody = @{ status = 'success'; printer_name = $resolvedPrinter } | ConvertTo-Json
                     Invoke-RestMethod -Uri $ackUri -Method POST -Headers $headers -ContentType 'application/json' -Body $ackBody -TimeoutSec 10 | Out-Null
                     Write-Host "[$(Get-Date -Format 'HH:mm:ss')] Printed $label -> $resolvedPrinter"

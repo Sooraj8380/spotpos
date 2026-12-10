@@ -55,19 +55,28 @@
 
     <!-- Stall Auto-Print Station Strip -->
     @php
-        $isBrowserAutoPrint = $currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_STALL_BROWSER && $currentEvent->printer_auto_print;
-        $isDirectPrinter = in_array($currentEvent->printer_mode, [\App\Models\Event::PRINTER_MODE_WINDOWS_USB, \App\Models\Event::PRINTER_MODE_NETWORK], true);
-        $paperMm = (int) ($currentEvent->printer_paper_width ?: 80);
+        $effectiveDriver = $printerConfig['driver'] ?? $currentEvent->printer_mode;
+        $effectiveAutoPrint = (bool) ($printerConfig['auto_print'] ?? $currentEvent->printer_auto_print);
+        $isSpotPull = (bool) ($usesSpotPull ?? ($effectiveDriver === 'stall_browser'));
+        $isBrowserAutoPrint = (bool) ($usesBrowserAutoPrint ?? ($effectiveDriver === 'stall_browser')) && $effectiveAutoPrint;
+        $isDirectPrinter = ! $isSpotPull && in_array($effectiveDriver, ['windows_usb', 'network'], true);
+        $isWindowsFallback = $effectiveDriver === 'windows_usb' && $isSpotPull;
+        $paperMm = (int) ($printerConfig['paper_width'] ?? $currentEvent->printer_paper_width ?: 80);
+        $displayPrinterName = ($printerConfig['printer_name'] ?? '') !== ''
+            ? $printerConfig['printer_name']
+            : ($effectiveDriver === 'windows_usb' ? 'Windows Default Printer' : ($currentEvent->name . ' Counter'));
     @endphp
     <div class="saas-card mb-2">
         <div class="saas-card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge-soft {{ ($isBrowserAutoPrint || $isDirectPrinter) ? 'badge-soft-success' : 'badge-soft-secondary' }}" id="counterPrintStatusBadge">
+                <span class="badge-soft {{ ($isBrowserAutoPrint || $isDirectPrinter || $isWindowsFallback) ? 'badge-soft-success' : 'badge-soft-secondary' }}" id="counterPrintStatusBadge">
                     <i class="bi bi-printer-fill me-1"></i>
-                    @if ($currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_WINDOWS_USB)
-                        {{ $currentEvent->printer_auto_print ? 'Direct USB Auto-Print (No Browser)' : 'Direct USB Printer (Manual)' }}
-                    @elseif ($currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_NETWORK)
-                        {{ $currentEvent->printer_auto_print ? 'Direct Network Auto-Print' : 'Direct Network Printer' }}
+                    @if ($isWindowsFallback)
+                        Headless USB Agent Queue (No Popup)
+                    @elseif ($effectiveDriver === 'windows_usb')
+                        {{ $effectiveAutoPrint ? 'Direct USB Auto-Print (No Browser)' : 'Direct USB Printer (Manual)' }}
+                    @elseif ($effectiveDriver === 'network')
+                        {{ $effectiveAutoPrint ? 'Direct Network Auto-Print' : 'Direct Network Printer' }}
                     @elseif ($isBrowserAutoPrint)
                         Pull Queue Auto-Print Ready
                     @else
@@ -75,8 +84,11 @@
                     @endif
                 </span>
                 <span class="small text-secondary">
-                    <strong class="text-dark">{{ $currentEvent->printer_name ?: ($currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_WINDOWS_USB ? 'Windows Default Printer' : ($currentEvent->name . ' Counter')) }}</strong>
+                    <strong class="text-dark">{{ $displayPrinterName }}</strong>
                     &bull; {{ $paperMm }}mm Thermal
+                    @if ($isWindowsFallback)
+                        <span class="badge-soft badge-soft-info ms-1">Raw ESC/POS &rarr; Windows Agent</span>
+                    @endif
                 </span>
                 <span class="badge-soft badge-soft-warning d-none" id="counterPendingPrintsBadge">0 Pending</span>
             </div>
@@ -402,9 +414,15 @@
 @endif
 
 @if ($currentEvent)
+@php
+    $liveServerUrl = rtrim(request()->getSchemeAndHttpHost() . request()->getBaseUrl(), '/');
+    $agentPrinterArg = trim((string) ($printerConfig['printer_name'] ?? $currentEvent->printer_name ?? ''));
+    $agentLaunchCmd = 'scripts\\launch-stall-print-agent.bat "' . $liveServerUrl . '" "' . $currentEvent->code . '" "' . ($stallPrintAgentKey ?? '') . '"'
+        . ($agentPrinterArg !== '' ? ' "' . $agentPrinterArg . '"' : '');
+@endphp
 <!-- Silent Print Setup Modal -->
 <div class="modal fade" id="silentPrintHelpModal" tabindex="-1" aria-labelledby="silentPrintHelpModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
         <div class="modal-content border-0 shadow">
             <div class="modal-header border-bottom">
                 <h5 class="modal-title h6 fw-bold" id="silentPrintHelpModalLabel">
@@ -414,18 +432,24 @@
             </div>
             <div class="modal-body small">
                 <p class="text-secondary mb-2">
-                    Configure automatic token printing for <strong>{{ $currentEvent->name }}</strong> without keeping a browser print dialog open:
+                    Configure automatic token printing for <strong>{{ $currentEvent->name }}</strong>:
                 </p>
                 <ol class="ps-3 mb-3 d-flex flex-column gap-2">
                     <li>
-                        <strong>Direct Windows / USB Printer (Local PC or LAN Shared Printer):</strong>
-                        In <a href="{{ route('admin.events.edit', $currentEvent) }}">Edit Event</a>, set <em>Stall Printer Mode</em> to
-                        <strong>Direct Windows / USB Printer (No Browser)</strong>. Leave Printer Name blank to use the Windows Default Printer (e.g. <code>POS-80C</code>) or enter a shared path like <code>\\STALL-PC\POS-80C</code>. Every verified order prints raw ESC/POS directly on order placement.
+                        <strong>Remote Live Server + Stall Windows USB Printer (Raw ESC/POS, No Popup — Recommended):</strong>
+                        Keep <em>Stall Printer Mode</em> on <strong>Direct Windows / USB Printer</strong> and run <code>scripts\launch-stall-print-agent.bat</code> on the stall Windows PC connected to your USB printer (e.g. <code>POS-80C</code>). It silently pulls raw ESC/POS bytes from this live server and prints the exact thermal receipt design with no Windows print dialog:
+                        <div class="bg-dark text-light rounded p-2 mt-1 font-monospace" style="font-size: 0.72rem; word-break: break-all;">{{ $agentLaunchCmd }}</div>
+                        <div class="text-secondary mt-1" style="font-size: 0.72rem;">
+                            Server URL: <code>{{ $liveServerUrl }}</code> &bull; Event Code: <code>{{ $currentEvent->code }}</code> &bull; Agent Key: <code>{{ $stallPrintAgentKey }}</code>
+                        </div>
                     </li>
                     <li>
-                        <strong>Remote Server + Separate Stall USB PC (Headless Background Agent):</strong>
-                        Set <em>Stall Printer Mode</em> to <strong>Remote Stall Pull Queue</strong> and run
-                        <code>scripts\launch-stall-print-agent.bat</code> on the stall PC. It silently pulls raw ESC/POS tokens over API and sends them straight to <code>POS-80C</code> with no browser open.
+                        <strong>Local Windows Server (XAMPP):</strong>
+                        When SpotPOS itself runs on Windows, <strong>Direct Windows / USB Printer</strong> sends raw ESC/POS straight from PHP via <code>winspool.drv</code> with no agent needed.
+                    </li>
+                    <li>
+                        <strong>Browser Pull Auto-Print (Optional):</strong>
+                        Only needed if you intentionally set <em>Stall Printer Mode</em> to <strong>Browser Pull Auto-Print</strong> (use <code>scripts\launch-stall-kiosk-chrome.bat</code> for silent Chrome kiosk printing without the print dialog).
                     </li>
                 </ol>
                 <div class="alert alert-light border py-2 mb-0">
@@ -448,10 +472,10 @@
         'event_id' => $currentEvent->id,
         'event_name' => $currentEvent->name,
         'event_code' => $currentEvent->code,
-        'printer_name' => $currentEvent->printer_name ?: ($currentEvent->name . ' Counter'),
-        'paper_width' => (int) ($currentEvent->printer_paper_width ?: 80),
+        'printer_name' => $displayPrinterName,
+        'paper_width' => $paperMm,
         'queue_url' => route('admin.stall.print-queue', ['event_id' => $currentEvent->id]),
-        'auto_print' => $currentEvent->printer_mode === \App\Models\Event::PRINTER_MODE_STALL_BROWSER && (bool) $currentEvent->printer_auto_print,
+        'auto_print' => $isBrowserAutoPrint,
     ];
     $counterFeedUrl = route('admin.stall.feed', ['event_id' => $currentEvent->id]);
     $counterQueueUrl = route('admin.stall.print-queue', ['event_id' => $currentEvent->id]);

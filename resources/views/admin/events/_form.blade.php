@@ -169,6 +169,7 @@
                             <div class="col-sm-8">
                                 <label for="event_printer_mode" class="form-label fw-medium small mb-1">Stall Printer Mode</label>
                                 @php
+                                    $directWindowsSupported = app(\App\Services\ThermalPrinterService::class)->isDirectWindowsSpoolerSupported();
                                     $selectedPrinterMode = old('printer_mode', $event->printer_mode ?: \App\Models\Event::PRINTER_MODE_WINDOWS_USB);
                                 @endphp
                                 <select id="event_printer_mode" name="printer_mode" class="form-select form-select-sm @error('printer_mode') is-invalid @enderror" data-no-search>
@@ -176,6 +177,11 @@
                                         <option value="{{ $modeKey }}" {{ $selectedPrinterMode === $modeKey ? 'selected' : '' }}>{{ $modeLabel }}</option>
                                     @endforeach
                                 </select>
+                                @if (! $directWindowsSupported)
+                                    <div class="form-text text-info-emphasis" style="font-size: 0.7rem;">
+                                        Hosted on Linux: <strong>Direct Windows / USB Printer</strong> queues raw ESC/POS (no browser popup) for <code>scripts\launch-stall-print-agent.bat</code> on your Windows PC.
+                                    </div>
+                                @endif
                                 @error('printer_mode')
                                     <div class="invalid-feedback d-block">{{ $message }}</div>
                                 @enderror

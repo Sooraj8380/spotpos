@@ -49,4 +49,8 @@ return [
         'auto_print' => env('PRINTER_AUTO_PRINT', false),
     ],
 
+    'stall_print' => [
+        'secret' => env('STALL_PRINT_AGENT_SECRET'),
+    ],
+
 ];

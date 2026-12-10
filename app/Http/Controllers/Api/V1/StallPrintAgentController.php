@@ -68,7 +68,9 @@ class StallPrintAgentController extends Controller
             return $jobs;
         });
 
-        $payload = $claimed->map(function (PrinterJob $job) use ($event): array {
+        $baseRequestUrl = rtrim($request->getSchemeAndHttpHost() . $request->getBaseUrl(), '/');
+
+        $payload = $claimed->map(function (PrinterJob $job) use ($event, $baseRequestUrl): array {
             return [
                 'id' => $job->id,
                 'event_code' => $event->code,
@@ -77,7 +79,7 @@ class StallPrintAgentController extends Controller
                 'printer_name' => (string) ($event->printer_name ?? ''),
                 'paper_width' => (int) ($event->printer_paper_width ?: 80),
                 'payload_base64' => base64_encode((string) $job->payload),
-                'ack_url' => url("/api/v1/stall-print/jobs/{$job->id}/ack"),
+                'ack_url' => $baseRequestUrl . "/api/v1/stall-print/jobs/{$job->id}/ack",
             ];
         })->values();
 
@@ -138,11 +140,7 @@ class StallPrintAgentController extends Controller
 
     private function authorizeAgent(Request $request): void
     {
-        $expected = trim((string) ($this->settings->get('stall_print_agent_secret', '') ?: config('services.stall_print.secret', '')));
-        if ($expected === '') {
-            $expected = Str::random(40);
-            $this->settings->set('stall_print_agent_secret', $expected, 'printer', true, true);
-        }
+        $expected = $this->settings->ensureStallPrintAgentKey();
 
         $provided = trim((string) ($request->header('X-Stall-Print-Key') ?: $request->query('agent_key', '')));
         if ($provided === '' || ! hash_equals($expected, $provided)) {

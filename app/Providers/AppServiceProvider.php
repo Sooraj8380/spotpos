@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Models\Event;
 use App\Services\SettingService;
+use App\Services\ThermalPrinterService;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
@@ -49,16 +50,20 @@ class AppServiceProvider extends ServiceProvider
 
                     if ($scopedEventId) {
                         $event = Event::query()->find($scopedEventId);
-                        if ($event && $event->printer_mode === Event::PRINTER_MODE_STALL_BROWSER && $event->printer_auto_print) {
-                            $stallAutoPrintConfig = [
-                                'event_id' => $event->id,
-                                'event_name' => $event->name,
-                                'event_code' => $event->code,
-                                'printer_name' => $event->printer_name ?: ($event->name . ' Counter'),
-                                'paper_width' => (int) ($event->printer_paper_width ?: 80),
-                                'queue_url' => route('admin.stall.print-queue', ['event_id' => $event->id]),
-                                'auto_print' => true,
-                            ];
+                        if ($event) {
+                            $printerService = app(ThermalPrinterService::class);
+                            $printerConfig = $printerService->resolvePrinterConfigForEvent($event);
+                            if ($printerService->isBrowserAutoPrintDriver($printerConfig['driver']) && $printerConfig['auto_print']) {
+                                $stallAutoPrintConfig = [
+                                    'event_id' => $event->id,
+                                    'event_name' => $event->name,
+                                    'event_code' => $event->code,
+                                    'printer_name' => $printerConfig['printer_name'] !== '' ? $printerConfig['printer_name'] : ($event->name . ' Counter'),
+                                    'paper_width' => (int) ($printerConfig['paper_width'] ?: 80),
+                                    'queue_url' => route('admin.stall.print-queue', ['event_id' => $event->id]),
+                                    'auto_print' => true,
+                                ];
+                            }
                         }
                     }
                 }

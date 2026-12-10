@@ -177,7 +177,8 @@
                         <div class="col-md-3">
                             <label class="form-label small fw-medium">Driver</label>
                             <select name="printer_driver" class="form-select">
-                                <option value="windows_usb" {{ ($settings['printer_driver'] ?? '') === 'windows_usb' ? 'selected' : '' }}>Direct Windows / USB (No Browser)</option>
+                                <option value="windows_usb" {{ ($settings['printer_driver'] ?? '') === 'windows_usb' ? 'selected' : '' }}>Direct Windows / USB (Raw ESC/POS, No Popup)</option>
+                                <option value="stall_browser" {{ ($settings['printer_driver'] ?? '') === 'stall_browser' ? 'selected' : '' }}>Browser Pull Auto-Print (Uses Browser Print Dialog)</option>
                                 <option value="network" {{ ($settings['printer_driver'] ?? '') === 'network' ? 'selected' : '' }}>Network ESC/POS (IP:9100)</option>
                                 <option value="log" {{ ($settings['printer_driver'] ?? 'log') === 'log' ? 'selected' : '' }}>Log / Sandbox</option>
                             </select>
@@ -213,6 +214,11 @@
                     <div class="form-check form-switch mt-3">
                         <input class="form-check-input" type="checkbox" id="printer_auto_print" name="printer_auto_print" value="1" {{ old('printer_auto_print', $settings['printer_auto_print'] ?? '0') == '1' ? 'checked' : '' }}>
                         <label class="form-check-label small fw-medium" for="printer_auto_print">Automatically print token ticket on verified payment</label>
+                    </div>
+                    <div class="mt-3 pt-3 border-top">
+                        <label class="form-label small fw-medium mb-1">Stall Print Agent Key <span class="text-secondary fw-normal">(for <code>scripts\launch-stall-print-agent.bat</code>)</span></label>
+                        <input type="text" readonly class="form-control form-control-sm font-monospace bg-light" value="{{ $stallPrintAgentKey ?? '' }}" onclick="this.select()">
+                        <div class="form-text" style="font-size: 0.72rem;">Pass this key to the Windows stall print agent when SpotPOS is hosted on a remote Linux server.</div>
                     </div>
                 </div>
             </div>

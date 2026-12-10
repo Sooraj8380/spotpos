@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\PrinterJob;
 use App\Models\Token;
 use App\Services\ExcelExportService;
 use App\Services\PdfExportService;
@@ -523,8 +524,12 @@ class OrderController extends Controller
         $this->authorizeResourceEvent($order->event_id);
         $job = $this->printerService->printOrderReceipt($order, false, auth()->id());
 
-        if ($job->status === 'failed') {
+        if ($job->status === PrinterJob::STATUS_FAILED) {
             return back()->with('warning', 'Order receipt print job logged as failed: ' . $job->error_message . ' (Order/Token intact).');
+        }
+
+        if ($job->status === PrinterJob::STATUS_PENDING) {
+            return back()->with('success', "Order receipt for {$order->order_number} queued for Spot Counter print.");
         }
 
         return back()->with('success', "Order receipt printed for {$order->order_number}.");
@@ -539,8 +544,12 @@ class OrderController extends Controller
 
         $job = $this->printerService->printTokenReceipt($order, $order->token, true, auth()->id());
 
-        if ($job->status === 'failed') {
+        if ($job->status === PrinterJob::STATUS_FAILED) {
             return back()->with('warning', 'Token reprint job failed: ' . $job->error_message . ' (No duplicate token created).');
+        }
+
+        if ($job->status === PrinterJob::STATUS_PENDING) {
+            return back()->with('success', "Token {$order->token->token_number} queued for Spot Counter reprint.");
         }
 
         return back()->with('success', "Token {$order->token->token_number} reprinted successfully.");

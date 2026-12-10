@@ -10,6 +10,7 @@ use App\Models\PrinterJob;
 use App\Models\Product;
 use App\Models\Token;
 use App\Services\AnalyticsService;
+use App\Services\SettingService;
 use App\Services\ThermalPrinterService;
 use App\Support\ResolvesEventScope;
 use Illuminate\Http\JsonResponse;
@@ -24,7 +25,8 @@ class StallCounterController extends Controller
 
     public function __construct(
         private readonly ThermalPrinterService $printerService,
-        private readonly AnalyticsService $analytics
+        private readonly AnalyticsService $analytics,
+        private readonly SettingService $settings
     ) {
     }
 
@@ -39,12 +41,16 @@ class StallCounterController extends Controller
         }
 
         $currentEvent = $selectedEventId
-            ? ($availableEvents->firstWhere('id', $selectedEventId) ?? Event::query()->find($selectedEventId))
+            ? Event::query()->find($selectedEventId)
             : null;
 
         $eventProducts = $currentEvent
             ? $currentEvent->products()->where('products.is_active', true)->get()
             : collect();
+
+        $printerConfig = $currentEvent ? $this->printerService->resolvePrinterConfigForEvent($currentEvent) : null;
+        $usesSpotPull = $printerConfig ? $this->printerService->isSpotPullDriver($printerConfig['driver']) : false;
+        $usesBrowserAutoPrint = $printerConfig ? $this->printerService->isBrowserAutoPrintDriver($printerConfig['driver']) : false;
 
         return view('admin.stall.counter', [
             'currentEvent' => $currentEvent,
@@ -52,6 +58,11 @@ class StallCounterController extends Controller
             'isStallHandler' => $this->isStallHandler(),
             'eventSummary' => $currentEvent ? $this->buildEventSummary($currentEvent->id) : null,
             'eventProducts' => $eventProducts,
+            'printerConfig' => $printerConfig,
+            'usesSpotPull' => $usesSpotPull,
+            'usesBrowserAutoPrint' => $usesBrowserAutoPrint,
+            'directWindowsSupported' => $this->printerService->isDirectWindowsSpoolerSupported(),
+            'stallPrintAgentKey' => $currentEvent ? $this->settings->ensureStallPrintAgentKey() : null,
         ]);
     }
 
