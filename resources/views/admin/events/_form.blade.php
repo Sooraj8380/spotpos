@@ -149,11 +149,33 @@
                             <i class="bi bi-printer text-primary me-1"></i> Token &amp; Thermal Printer (POS-80C)
                         </div>
 
-                        <input type="hidden" name="printer_mode" value="{{ \App\Models\Event::PRINTER_MODE_WINDOWS_USB }}">
-                        <input type="hidden" name="printer_paper_width" value="80">
-                        <input type="hidden" name="printer_port" value="9100">
+                        @php
+                            $selectedPrinterMode = old(
+                                'printer_mode',
+                                $event->exists ? ($event->printer_mode ?: \App\Models\Event::PRINTER_MODE_AUTO) : \App\Models\Event::PRINTER_MODE_AUTO
+                            );
+                            $selectedPaperWidth = (int) old('printer_paper_width', $event->printer_paper_width ?: 80);
+                        @endphp
+                        <input type="hidden" name="printer_port" value="{{ old('printer_port', $event->printer_port ?: 9100) }}">
 
                         <div class="row g-2">
+                            <div class="col-12">
+                                <label for="event_printer_mode" class="form-label fw-medium small mb-1">Print Mode</label>
+                                <select id="event_printer_mode" name="printer_mode" class="form-select form-select-sm @error('printer_mode') is-invalid @enderror">
+                                    @foreach (\App\Models\Event::PRINTER_MODES as $modeKey => $modeLabel)
+                                        <option value="{{ $modeKey }}" {{ $selectedPrinterMode === $modeKey ? 'selected' : '' }}>
+                                            {{ $modeLabel }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('printer_mode')
+                                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                                @enderror
+                                <div class="form-text" style="font-size: 0.7rem;">
+                                    <strong>Smart Auto-Print</strong> prints directly to USB on local Windows, and automatically uses Chrome Auto-Print on Live (no connector download needed).
+                                </div>
+                            </div>
+
                             <div class="col-sm-4">
                                 <label for="event_token_prefix" class="form-label fw-medium small mb-1">Token Prefix</label>
                                 <input
@@ -170,7 +192,7 @@
                                 @enderror
                             </div>
 
-                            <div class="col-sm-8">
+                            <div class="col-sm-5">
                                 <label for="event_printer_name" class="form-label fw-medium small mb-1">Thermal Printer</label>
                                 <input
                                     type="text"
@@ -181,7 +203,30 @@
                                     class="form-control form-control-sm"
                                     placeholder="POS-80C"
                                 >
-                                <div class="form-text" style="font-size: 0.7rem;">Configured for <strong>POS-80C</strong> (80mm direct ESC/POS thermal print).</div>
+                            </div>
+
+                            <div class="col-sm-3">
+                                <label for="event_printer_paper_width" class="form-label fw-medium small mb-1">Roll Width</label>
+                                <select id="event_printer_paper_width" name="printer_paper_width" class="form-select form-select-sm">
+                                    <option value="80" {{ $selectedPaperWidth === 80 ? 'selected' : '' }}>80mm</option>
+                                    <option value="58" {{ $selectedPaperWidth === 58 ? 'selected' : '' }}>58mm</option>
+                                </select>
+                            </div>
+
+                            <div class="col-12 {{ $selectedPrinterMode === \App\Models\Event::PRINTER_MODE_NETWORK ? '' : 'd-none' }}" id="eventPrinterIpWrap">
+                                <label for="event_printer_ip" class="form-label fw-medium small mb-1">Network Printer IP (Port 9100)</label>
+                                <input
+                                    type="text"
+                                    id="event_printer_ip"
+                                    name="printer_ip"
+                                    maxlength="45"
+                                    value="{{ old('printer_ip', $event->printer_ip) }}"
+                                    class="form-control form-control-sm @error('printer_ip') is-invalid @enderror"
+                                    placeholder="e.g. 192.168.1.100"
+                                >
+                                @error('printer_ip')
+                                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                                @enderror
                             </div>
 
                             <div class="col-12 mt-2">
@@ -597,6 +642,15 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         updateSelectedCount();
     });
+    const printerModeSelect = document.getElementById('event_printer_mode');
+    const printerIpWrap = document.getElementById('eventPrinterIpWrap');
+    if (printerModeSelect && printerIpWrap) {
+        const syncPrinterIpVisibility = function () {
+            printerIpWrap.classList.toggle('d-none', printerModeSelect.value !== 'network');
+        };
+        printerModeSelect.addEventListener('change', syncPrinterIpVisibility);
+        syncPrinterIpVisibility();
+    }
 });
 </script>
 @endpush

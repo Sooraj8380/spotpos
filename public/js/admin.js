@@ -849,7 +849,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             afterPrintTimeout = setTimeout(function () {
                                 win.removeEventListener('afterprint', onAfterPrint);
                                 finishOk();
-                            }, 5000);
+                            }, 15000);
 
                             win.focus();
                             win.print();
@@ -948,6 +948,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 });
                 if (!res.ok) return;
                 const data = await res.json();
+                if (data.paused_for_agent) {
+                    updateStatusUi('standby', 'USB Agent Active');
+                    return;
+                }
                 const jobs = Array.isArray(data.jobs) ? data.jobs : [];
                 jobs.forEach(function (job) {
                     if (!queuedJobIds.has(job.id)) {

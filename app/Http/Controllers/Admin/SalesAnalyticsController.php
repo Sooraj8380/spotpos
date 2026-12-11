@@ -8,11 +8,9 @@ use App\Models\Payment;
 use App\Services\AnalyticsService;
 use App\Services\ExcelExportService;
 use App\Support\ResolvesEventScope;
-use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Throwable;
 
 class SalesAnalyticsController extends Controller
 {
@@ -28,7 +26,7 @@ class SalesAnalyticsController extends Controller
     {
         [$startDate, $endDate, $paymentStatus, $selectedEventId] = $this->parseFilters($request);
         $report = $this->analytics->getSalesAnalytics($startDate, $endDate, $paymentStatus, $selectedEventId);
-        $events = $this->availableEventsForCurrentUser(false);
+        $events = $this->filterEventsForCurrentUser($request);
 
         return view('admin.analytics.sales', [
             'report' => $report,
@@ -107,19 +105,12 @@ class SalesAnalyticsController extends Controller
     private function parseFilters(Request $request): array
     {
         $selectedEventId = $this->resolveScopedEventId($request);
-        $defaultStart = now()->subDays(29)->startOfDay();
-        $defaultEnd = now()->endOfDay();
-
-        $startDate = $this->parseDate($request->query('start_date'), $defaultStart)->startOfDay();
-        $endDate = $this->parseDate($request->query('end_date'), $defaultEnd)->endOfDay();
-
-        if ($startDate->gt($endDate)) {
-            [$startDate, $endDate] = [$endDate->copy()->startOfDay(), $startDate->copy()->endOfDay()];
-        }
-
-        if ($startDate->diffInDays($endDate) > 366) {
-            $startDate = $endDate->copy()->subDays(365)->startOfDay();
-        }
+        [$startDate, $endDate] = $this->analytics->resolveDateRange(
+            $request->query('start_date'),
+            $request->query('end_date'),
+            now()->subDays(29)->startOfDay(),
+            now()->endOfDay()
+        );
 
         $rawStatus = (string) $request->query('payment_status', 'all');
         $paymentStatus = ($rawStatus === 'all' || array_key_exists($rawStatus, Payment::STATUSES))
@@ -127,18 +118,5 @@ class SalesAnalyticsController extends Controller
             : 'all';
 
         return [$startDate, $endDate, $paymentStatus, $selectedEventId];
-    }
-
-    private function parseDate(mixed $input, Carbon $fallback): Carbon
-    {
-        if (! is_string($input) || trim($input) === '') {
-            return $fallback->copy();
-        }
-
-        try {
-            return Carbon::parse($input);
-        } catch (Throwable) {
-            return $fallback->copy();
-        }
     }
 }

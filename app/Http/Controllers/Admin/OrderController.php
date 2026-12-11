@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 use Throwable;
 
@@ -45,7 +46,7 @@ class OrderController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        $events = $this->availableEventsForCurrentUser(false);
+        $events = $this->filterEventsForCurrentUser($request);
         $isStallHandler = $this->isStallHandler();
 
         return view('admin.orders.index', array_merge($filters, [
@@ -496,15 +497,28 @@ class OrderController extends Controller
 
         $newStatus = $validated['order_status'];
 
-        DB::transaction(function () use ($order, $newStatus): void {
+        $updatedOrder = DB::transaction(function () use ($order, $newStatus): Order {
+            $lockedOrder = Order::query()
+                ->with('token')
+                ->whereKey($order->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $transitionError = $lockedOrder->orderStatusTransitionError($newStatus);
+            if ($transitionError !== null) {
+                throw ValidationException::withMessages([
+                    'order_status' => $transitionError,
+                ]);
+            }
+
             $updateData = ['order_status' => $newStatus];
-            if ($newStatus === Order::STATUS_COMPLETED && ! $order->completed_at) {
+            if ($newStatus === Order::STATUS_COMPLETED && ! $lockedOrder->completed_at) {
                 $updateData['completed_at'] = now();
             }
 
-            $order->update($updateData);
+            $lockedOrder->update($updateData);
 
-            if ($order->token) {
+            if ($lockedOrder->token) {
                 $tokenStatus = match ($newStatus) {
                     Order::STATUS_PREPARING => Token::STATUS_PREPARING,
                     Order::STATUS_READY_FOR_COLLECTION => Token::STATUS_READY,
@@ -512,11 +526,13 @@ class OrderController extends Controller
                     Order::STATUS_CANCELLED, Order::STATUS_REFUNDED => Token::STATUS_CANCELLED,
                     default => Token::STATUS_ACTIVE,
                 };
-                $order->token->update(['status' => $tokenStatus]);
+                $lockedOrder->token->update(['status' => $tokenStatus]);
             }
+
+            return $lockedOrder->fresh();
         });
 
-        return back()->with('success', "Order {$order->order_number} updated to " . Order::ORDER_STATUSES[$newStatus] . '.');
+        return back()->with('success', "Order {$updatedOrder->order_number} updated to " . Order::ORDER_STATUSES[$newStatus] . '.');
     }
 
     public function printReceipt(Order $order): RedirectResponse

@@ -203,7 +203,7 @@ class UserController extends Controller
             return back()->with('error', 'Super Admins and Operations Managers already have global access to all events.');
         }
 
-        if ($request->has('event_id')) {
+        if ($request->has('event_id') && ! $request->has('event_ids')) {
             $singleId = $request->input('event_id');
             $request->merge([
                 'event_ids' => ($singleId !== null && $singleId !== '') ? [$singleId] : [],
@@ -211,10 +211,8 @@ class UserController extends Controller
         }
 
         $validated = $request->validate([
-            'event_ids' => ['nullable', 'array', 'max:1'],
+            'event_ids' => ['nullable', 'array'],
             'event_ids.*' => ['integer', 'exists:events,id'],
-        ], [
-            'event_ids.max' => 'Only one stall/event can be assigned to a handler at a time.',
         ]);
 
         DB::transaction(function () use ($user, $validated): void {

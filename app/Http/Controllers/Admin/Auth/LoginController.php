@@ -78,10 +78,20 @@ class LoginController extends Controller
         $user->clearFailedLogins();
 
         if ($user->isStallHandler()) {
+            $request->session()->forget(['active_stall_event_id', 'stall_select_redirect']);
+
             $intended = (string) $request->session()->get('url.intended', '');
             $intendedPath = $intended !== '' ? (string) parse_url($intended, PHP_URL_PATH) : '';
             if ($intendedPath === '' || preg_match('#/admin/dashboard/?$#', $intendedPath) || preg_match('#/admin/?$#', $intendedPath)) {
                 $request->session()->forget('url.intended');
+            }
+
+            $activeIds = $user->accessibleEventIds(true);
+            $assignedIds = $user->accessibleEventIds(false);
+            $defaultEventId = $activeIds[0] ?? ($assignedIds[0] ?? null);
+
+            if ($defaultEventId !== null) {
+                $request->session()->put('active_stall_event_id', $defaultEventId);
             }
 
             return redirect()->intended(route('admin.stall.counter'))

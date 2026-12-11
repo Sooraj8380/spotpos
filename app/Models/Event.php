@@ -13,6 +13,7 @@ class Event extends Model
 {
     use HasFactory;
 
+    public const PRINTER_MODE_AUTO = 'auto';
     public const PRINTER_MODE_WINDOWS_USB = 'windows_usb';
     public const PRINTER_MODE_STALL_BROWSER = 'stall_browser';
     public const PRINTER_MODE_NETWORK = 'network';
@@ -20,9 +21,10 @@ class Event extends Model
     public const PRINTER_MODE_INHERIT_GLOBAL = 'inherit_global';
 
     public const PRINTER_MODES = [
-        self::PRINTER_MODE_WINDOWS_USB => 'Direct Windows / USB Printer (Raw ESC/POS, No Popup)',
+        self::PRINTER_MODE_AUTO => 'Smart Auto-Print (Local Windows USB / Live Browser & Optional USB Agent)',
+        self::PRINTER_MODE_STALL_BROWSER => 'Browser Auto-Print (Zero Setup, Uses Chrome Tab)',
+        self::PRINTER_MODE_WINDOWS_USB => 'Windows USB / Raw ESC/POS (Local Direct or Live Connector)',
         self::PRINTER_MODE_NETWORK => 'Direct Network Thermal Printer (IP:9100)',
-        self::PRINTER_MODE_STALL_BROWSER => 'Browser Pull Auto-Print (Uses Browser Print Dialog)',
         self::PRINTER_MODE_LOG => 'Log Only (Testing / Dry Run)',
         self::PRINTER_MODE_INHERIT_GLOBAL => 'Inherit Global Printer Settings',
     ];
@@ -54,6 +56,19 @@ class Event extends Model
         'printer_auto_print' => 'boolean',
         'ended_at' => 'datetime',
     ];
+
+    protected $hidden = [
+        'print_agent_key',
+    ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Event $event): void {
+            if (trim((string) $event->print_agent_key) === '') {
+                $event->print_agent_key = self::generatePrintAgentKey();
+            }
+        });
+    }
 
     public function orders(): HasMany
     {
@@ -144,5 +159,41 @@ class Event extends Model
         } while (self::query()->where('code', $code)->exists());
 
         return $code;
+    }
+
+    public static function generatePrintAgentKey(): string
+    {
+        do {
+            $key = Str::random(40);
+        } while (self::query()->where('print_agent_key', $key)->exists());
+
+        return $key;
+    }
+
+    public function ensurePrintAgentKey(): string
+    {
+        $current = trim((string) $this->print_agent_key);
+        if ($current !== '') {
+            return $current;
+        }
+
+        $this->print_agent_key = self::generatePrintAgentKey();
+        if ($this->exists) {
+            $this->saveQuietly();
+        }
+
+        return $this->print_agent_key;
+    }
+
+    public function matchesPrintAgentKey(?string $provided): bool
+    {
+        $expected = trim((string) $this->print_agent_key);
+        $candidate = trim((string) $provided);
+
+        if ($expected === '' || $candidate === '') {
+            return false;
+        }
+
+        return hash_equals($expected, $candidate);
     }
 }

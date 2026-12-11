@@ -8,8 +8,12 @@
 @php
     $fromShow = request()->query('redirect') === 'show';
     $backUrl = $fromShow ? route('admin.users.show', $user) : route('admin.users.index');
-    $rawSelected = old('event_id', $assignedEventIds[0] ?? null);
-    $selectedEventId = ($rawSelected !== null && $rawSelected !== '') ? (int) $rawSelected : null;
+    $rawSelected = old('_token') !== null ? old('event_ids', []) : $assignedEventIds;
+    $selectedEventIds = collect(is_array($rawSelected) ? $rawSelected : [])
+        ->map(fn ($id): int => (int) $id)
+        ->filter(fn (int $id): bool => $id > 0)
+        ->values()
+        ->all();
 @endphp
 
 <form method="POST" action="{{ route('admin.users.assign-events', $user) }}">
@@ -58,10 +62,10 @@
         <div class="saas-card-header flex-wrap gap-2">
             <div>
                 <h3 class="h6 fw-bold mb-0">
-                    <i class="bi bi-geo-alt-fill me-1 text-primary"></i> Assigned City Event (Stall Handler Scope)
+                    <i class="bi bi-geo-alt-fill me-1 text-primary"></i> Assigned City Events / Stalls (Multi-Stall Scope)
                 </h3>
                 <div class="text-secondary" style="font-size: 0.76rem;">
-                    Only one stall/event can be assigned at a time. Previously handled events remain saved in their history.
+                    Select one or more stalls/events this handler can access. Previously handled events remain saved in their history.
                 </div>
             </div>
             <span class="badge-soft badge-soft-primary" id="selectedEventsCountBadge">No stall selected</span>
@@ -79,13 +83,16 @@
                     <option value="active">Active</option>
                     <option value="inactive">Inactive</option>
                 </select>
+                <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" id="selectVisibleUserEventsBtn">
+                    <i class="bi bi-check2-square me-1"></i>Select Visible
+                </button>
                 <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0" id="clearAllUserEventsBtn">
-                    <i class="bi bi-x-circle me-1"></i>Clear
+                    <i class="bi bi-x-circle me-1"></i>Clear All
                 </button>
             </div>
         </div>
 
-        <!-- Paginated Single-Select Event List (10 per page) -->
+        <!-- Paginated Multi-Select Event List (10 per page) -->
         <div class="saas-card-body p-0">
             @if ($events->isEmpty())
                 <div class="text-center py-5 px-3 text-secondary">
@@ -96,10 +103,9 @@
                     </div>
                 </div>
             @else
-                <input type="hidden" name="event_id" value="">
                 <div class="list-group list-group-flush" id="userEventsList">
                     @foreach ($events as $ev)
-                        @php($isChecked = $selectedEventId === (int) $ev->id)
+                        @php($isChecked = in_array((int) $ev->id, $selectedEventIds, true))
                         <div
                             class="list-group-item user-event-row py-2 px-3 d-flex align-items-center justify-content-between gap-3"
                             style="min-height: 56px;"
@@ -108,9 +114,9 @@
                         >
                             <div class="form-check d-flex align-items-center gap-2 mb-0 min-w-0 flex-grow-1">
                                 <input
-                                    class="form-check-input user-event-radio flex-shrink-0 mt-0"
-                                    type="radio"
-                                    name="event_id"
+                                    class="form-check-input user-event-checkbox flex-shrink-0 mt-0"
+                                    type="checkbox"
+                                    name="event_ids[]"
                                     value="{{ $ev->id }}"
                                     id="assign_event_{{ $ev->id }}"
                                     {{ $isChecked ? 'checked' : '' }}
@@ -172,7 +178,7 @@
         <div class="saas-card-body border-top d-flex justify-content-end gap-2 bg-light bg-opacity-50 py-2 px-3">
             <a href="{{ $backUrl }}" class="btn btn-sm btn-outline-secondary">Cancel</a>
             <button type="submit" class="btn btn-sm btn-primary px-3">
-                <i class="bi bi-check2-circle me-1"></i> Save Assignment
+                <i class="bi bi-check2-circle me-1"></i> Save Assignments
             </button>
         </div>
     </div>
@@ -188,6 +194,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const statusFilter = document.getElementById('userEventStatusFilter');
     const emptyFilterEl = document.getElementById('userEventsEmptyFilter');
     const clearAllBtn = document.getElementById('clearAllUserEventsBtn');
+    const selectVisibleBtn = document.getElementById('selectVisibleUserEventsBtn');
     const paginationWrap = document.getElementById('userEventsPaginationWrap');
     const paginationInfo = document.getElementById('userEventsPaginationInfo');
     const paginationList = document.getElementById('userEventsPaginationList');
@@ -197,10 +204,10 @@ document.addEventListener('DOMContentLoaded', function () {
     function syncAllRows() {
         let selectedCount = 0;
         eventRows.forEach(function (row) {
-            const radio = row.querySelector('.user-event-radio');
+            const checkbox = row.querySelector('.user-event-checkbox');
             const assignedBadge = row.querySelector('.user-event-assigned-badge');
             const unselectedLabel = row.querySelector('.user-event-unselected-label');
-            const checked = !!radio?.checked;
+            const checked = !!checkbox?.checked;
             if (checked) selectedCount++;
 
             if (assignedBadge) {
@@ -215,7 +222,13 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         if (countBadge) {
-            countBadge.textContent = selectedCount > 0 ? '1 stall selected' : 'No stall selected';
+            if (selectedCount === 0) {
+                countBadge.textContent = 'No stall selected';
+            } else if (selectedCount === 1) {
+                countBadge.textContent = '1 stall selected';
+            } else {
+                countBadge.textContent = selectedCount + ' stalls selected';
+            }
         }
     }
 
@@ -295,8 +308,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     eventRows.forEach(function (row) {
-        const radio = row.querySelector('.user-event-radio');
-        radio?.addEventListener('change', syncAllRows);
+        const checkbox = row.querySelector('.user-event-checkbox');
+        checkbox?.addEventListener('change', syncAllRows);
     });
 
     syncAllRows();
@@ -310,11 +323,23 @@ document.addEventListener('DOMContentLoaded', function () {
         applyFiltersAndPagination(true);
     });
 
+    selectVisibleBtn?.addEventListener('click', function () {
+        eventRows.forEach(function (row) {
+            if (!row.classList.contains('d-none')) {
+                const checkbox = row.querySelector('.user-event-checkbox');
+                if (checkbox) {
+                    checkbox.checked = true;
+                }
+            }
+        });
+        syncAllRows();
+    });
+
     clearAllBtn?.addEventListener('click', function () {
         eventRows.forEach(function (row) {
-            const radio = row.querySelector('.user-event-radio');
-            if (radio) {
-                radio.checked = false;
+            const checkbox = row.querySelector('.user-event-checkbox');
+            if (checkbox) {
+                checkbox.checked = false;
             }
         });
         syncAllRows();

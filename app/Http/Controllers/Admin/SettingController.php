@@ -19,7 +19,6 @@ class SettingController extends Controller
     {
         return view('admin.settings.index', [
             'settings' => $this->settings->allForDisplay(),
-            'stallPrintAgentKey' => $this->settings->ensureStallPrintAgentKey(),
         ]);
     }
 
@@ -39,14 +38,22 @@ class SettingController extends Controller
             'gstin' => ['nullable', 'string', 'max:30'],
 
             // Printer
-            'printer_driver' => ['required', 'in:log,network,windows_usb,stall_browser'],
+            'printer_driver' => ['required', 'in:auto,log,network,windows_usb,stall_browser'],
             'printer_name' => ['nullable', 'string', 'max:100'],
-            'printer_connection' => ['required', 'in:network,usb,browser'],
+            'printer_connection' => ['nullable', 'in:auto,network,usb,browser,log'],
             'printer_ip' => ['nullable', 'required_if:printer_driver,network', 'ip', 'max:45'],
             'printer_port' => ['required', 'integer', 'min:1', 'max:65535'],
             'printer_paper_width' => ['required', 'in:58,80'],
             'printer_auto_print' => ['nullable', 'boolean'],
         ]);
+
+        $validated['printer_connection'] = match ($validated['printer_driver']) {
+            'auto' => 'auto',
+            'windows_usb' => 'usb',
+            'stall_browser' => 'browser',
+            'network' => 'network',
+            default => 'log',
+        };
 
         // Handle logo upload
         if ($request->hasFile('shop_logo')) {

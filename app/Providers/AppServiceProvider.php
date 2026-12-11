@@ -39,29 +39,42 @@ class AppServiceProvider extends ServiceProvider
             }
 
             $stallAutoPrintConfig = null;
+            $activeStallEvent = null;
+            $handlerAssignedEvents = collect();
             try {
                 $user = Auth::user();
                 if ($user && method_exists($user, 'isStallHandler') && $user->isStallHandler()) {
-                    $accessibleIds = $user->accessibleEventIds(false);
-                    $activeIds = $user->accessibleEventIds(true);
+                    $handlerAssignedEvents = $user->events()
+                        ->wherePivot('is_active', true)
+                        ->orderByDesc('events.is_active')
+                        ->orderBy('events.name')
+                        ->get(['events.id', 'events.name', 'events.code', 'events.place', 'events.is_active']);
+
+                    $accessibleIds = $handlerAssignedEvents->pluck('id')->map(fn ($id): int => (int) $id)->all();
+                    $firstActiveId = $handlerAssignedEvents->firstWhere('is_active', true)?->id;
                     $sessionEventId = (int) session('active_stall_event_id', 0);
-                    $scopedEventId = ($sessionEventId > 0 && in_array($sessionEventId, $activeIds, true))
+
+                    $scopedEventId = ($sessionEventId > 0 && in_array($sessionEventId, $accessibleIds, true))
                         ? $sessionEventId
-                        : ($activeIds[0] ?? (($sessionEventId > 0 && in_array($sessionEventId, $accessibleIds, true)) ? $sessionEventId : ($accessibleIds[0] ?? null)));
+                        : ($firstActiveId ? (int) $firstActiveId : ($accessibleIds[0] ?? null));
 
                     if ($scopedEventId) {
-                        $event = Event::query()->find($scopedEventId);
-                        if ($event) {
+                        $activeStallEvent = $handlerAssignedEvents->firstWhere('id', $scopedEventId)
+                            ?? Event::query()->find($scopedEventId);
+                        $printerEvent = Event::query()->find($scopedEventId);
+
+                        if ($printerEvent) {
                             $printerService = app(ThermalPrinterService::class);
-                            $printerConfig = $printerService->resolvePrinterConfigForEvent($event);
-                            if ($printerService->isBrowserAutoPrintDriver($printerConfig['driver']) && $printerConfig['auto_print']) {
+                            $printerConfig = $printerService->resolvePrinterConfigForEvent($printerEvent);
+                            if ($printerService->shouldUseBrowserAutoPrint($printerEvent, $printerConfig)) {
                                 $stallAutoPrintConfig = [
-                                    'event_id' => $event->id,
-                                    'event_name' => $event->name,
-                                    'event_code' => $event->code,
-                                    'printer_name' => $printerConfig['printer_name'] !== '' ? $printerConfig['printer_name'] : ($event->name . ' Counter'),
+                                    'event_id' => $printerEvent->id,
+                                    'event_name' => $printerEvent->name,
+                                    'event_code' => $printerEvent->code,
+                                    'mode' => $printerConfig['configured_driver'] ?? $printerConfig['driver'],
+                                    'printer_name' => $printerConfig['printer_name'] !== '' ? $printerConfig['printer_name'] : ($printerEvent->name . ' Counter'),
                                     'paper_width' => (int) ($printerConfig['paper_width'] ?: 80),
-                                    'queue_url' => route('admin.stall.print-queue', ['event_id' => $event->id]),
+                                    'queue_url' => route('admin.stall.print-queue', ['event_id' => $printerEvent->id]),
                                     'auto_print' => true,
                                 ];
                             }
@@ -70,9 +83,13 @@ class AppServiceProvider extends ServiceProvider
                 }
             } catch (Throwable) {
                 $stallAutoPrintConfig = null;
+                $activeStallEvent = null;
+                $handlerAssignedEvents = collect();
             }
 
             $view->with('stallAutoPrintConfig', $stallAutoPrintConfig);
+            $view->with('activeStallEvent', $activeStallEvent);
+            $view->with('handlerAssignedEvents', $handlerAssignedEvents);
         });
     }
 }

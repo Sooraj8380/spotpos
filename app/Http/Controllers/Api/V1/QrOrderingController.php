@@ -110,11 +110,13 @@ class QrOrderingController extends Controller
             'notes' => ['nullable', 'string', 'max:500'],
             'idempotency_key' => ['nullable', 'string', 'max:64'],
             'items' => ['required', 'array', 'min:1', 'max:50'],
-            'items.*.product_id' => ['required', 'integer', 'exists:products,id'],
-            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:100'],
+            'items.*.product_id' => ['required', 'integer', 'distinct', 'exists:products,id'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:' . OrderPricingService::MAX_ITEM_QUANTITY],
         ], [
             'customer_name.max' => 'Name must not exceed 50 characters.',
             'customer_mobile.regex' => 'Phone number must be 10 to 12 digits only.',
+            'items.*.product_id.distinct' => 'Duplicate products are not allowed in the cart.',
+            'items.*.quantity.max' => 'Quantity per product must not exceed ' . OrderPricingService::MAX_ITEM_QUANTITY . '.',
         ]);
 
         $event = null;

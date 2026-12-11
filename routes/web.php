@@ -16,6 +16,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\ShopController;
 use App\Support\PublicMedia;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
 // Public Customer QR Storefront (/shop) + legacy /?event= redirect
@@ -63,6 +64,7 @@ Route::prefix('admin')->middleware('prevent.back')->group(function (): void {
         Route::get('/stall/print-agent/download', [StallCounterController::class, 'downloadPrintAgent'])->name('stall.print-agent.download');
         Route::post('/stall/print-jobs/{printerJob}/ack', [StallCounterController::class, 'ackPrintJob'])->name('stall.print-jobs.ack');
         Route::post('/stall/print-jobs/{printerJob}/retry', [StallCounterController::class, 'retryPrintJob'])->name('stall.print-jobs.retry');
+        Route::get('/stall/products', [StallCounterController::class, 'products'])->name('stall.products.index');
         Route::patch('/stall/events/{event}/products/{product}/toggle-stock', [StallCounterController::class, 'toggleProductStock'])->name('stall.products.toggle-stock');
 
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
@@ -105,6 +107,8 @@ Route::prefix('admin')->middleware('prevent.back')->group(function (): void {
             Route::get('/events/{event}/orders', [EventController::class, 'orders'])->name('events.orders');
             Route::get('/events/{event}/tokens', [EventController::class, 'tokens'])->name('events.tokens');
             Route::get('/events/{event}/payments', [EventController::class, 'payments'])->name('events.payments');
+            Route::get('/events/{event}/order-analytics', [EventController::class, 'orderAnalytics'])->name('events.order-analytics');
+            Route::get('/events/{event}/sales-analytics', [EventController::class, 'salesAnalytics'])->name('events.sales-analytics');
             Route::get('/events/{event}/qr/download', [EventController::class, 'downloadQr'])->name('events.qr.download');
             Route::resource('/events', EventController::class);
 
@@ -139,5 +143,5 @@ Route::get('/clear-cache', function () {
     Artisan::call('route:clear');
     Artisan::call('view:clear');
 
-    return "Cache Cleared!";
-});
+    return 'Cache Cleared!';
+})->middleware(['auth', 'admin', 'super_admin'])->name('admin.clear-cache');

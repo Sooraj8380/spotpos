@@ -12,6 +12,7 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class AnalyticsService
 {
@@ -70,6 +71,36 @@ class AnalyticsService
         }
 
         return $query->whereHas('order', fn (Builder $oq) => $oq->where('event_id', $eventId));
+    }
+
+    public function resolveDateRange(mixed $rawStart, mixed $rawEnd, Carbon $defaultStart, Carbon $defaultEnd): array
+    {
+        $startDate = $this->parseDate($rawStart, $defaultStart)->startOfDay();
+        $endDate = $this->parseDate($rawEnd, $defaultEnd)->endOfDay();
+
+        if ($startDate->gt($endDate)) {
+            [$startDate, $endDate] = [$endDate->copy()->startOfDay(), $startDate->copy()->endOfDay()];
+        }
+
+        // Prevent CPU/memory exhaustion on huge arbitrary date spans.
+        if ($startDate->diffInDays($endDate) > 366) {
+            $startDate = $endDate->copy()->subDays(365)->startOfDay();
+        }
+
+        return [$startDate, $endDate];
+    }
+
+    private function parseDate(mixed $input, Carbon $fallback): Carbon
+    {
+        if (! is_string($input) || trim($input) === '') {
+            return $fallback->copy();
+        }
+
+        try {
+            return Carbon::parse($input);
+        } catch (Throwable) {
+            return $fallback->copy();
+        }
     }
 
     public function getEventBreakdown(?Carbon $startDate = null, ?Carbon $endDate = null): Collection

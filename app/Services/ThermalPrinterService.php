@@ -2,10 +2,13 @@
 
 namespace App\Services;
 
+use App\Http\Controllers\Api\V1\StallPrintAgentController;
 use App\Models\Event;
 use App\Models\Order;
 use App\Models\PrinterJob;
 use App\Models\Token;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Symfony\Component\Process\Process;
@@ -63,6 +66,20 @@ class ThermalPrinterService
         return PHP_OS_FAMILY === 'Windows';
     }
 
+    public function isUsbAgentOnline(?int $eventId): bool
+    {
+        if (! $eventId) {
+            return false;
+        }
+
+        $heartbeat = Cache::get(StallPrintAgentController::heartbeatCacheKey($eventId));
+        $seenAt = is_array($heartbeat) && ! empty($heartbeat['seen_at'])
+            ? Carbon::parse($heartbeat['seen_at'])
+            : null;
+
+        return $seenAt !== null && $seenAt->greaterThanOrEqualTo(now()->subSeconds(20));
+    }
+
     public function isSpotPullDriver(string $driver): bool
     {
         if ($driver === 'stall_browser') {
@@ -70,7 +87,7 @@ class ThermalPrinterService
         }
 
         // Direct Windows USB spooler printing cannot execute on a non-Windows (Linux) host;
-        // route jobs through the Stall Pull Queue so the headless Windows USB agent prints them.
+        // route jobs through the Stall Pull Queue so either Chrome Auto-Print or a USB agent prints them.
         return $driver === 'windows_usb' && ! $this->isDirectWindowsSpoolerSupported();
     }
 
@@ -80,10 +97,42 @@ class ThermalPrinterService
     }
 
     /**
+     * Determine whether the open stall Chrome tab should auto-print queued jobs.
+     *
+     * On local Windows, direct winspool.drv handles 'auto' and 'windows_usb' natively.
+     * On remote Linux, 'auto' and 'windows_usb' use Browser Auto-Print automatically whenever
+     * no headless USB Print Agent is connected, and yield seamlessly if an agent connects.
+     *
+     * @param  array<string, mixed>|null  $config
+     */
+    public function shouldUseBrowserAutoPrint(?Event $event, ?array $config = null): bool
+    {
+        $resolved = $config ?? $this->resolvePrinterConfigForEvent($event);
+        if (empty($resolved['auto_print'])) {
+            return false;
+        }
+
+        if ($resolved['driver'] === 'stall_browser') {
+            return true;
+        }
+
+        if ($this->isDirectWindowsSpoolerSupported()) {
+            return false;
+        }
+
+        $configuredDriver = (string) ($resolved['configured_driver'] ?? $resolved['driver']);
+        if (! in_array($configuredDriver, ['auto', 'windows_usb'], true)) {
+            return false;
+        }
+
+        return ! $this->isUsbAgentOnline($event?->id);
+    }
+
+    /**
      * Resolve effective printer settings for an order:
      * Event-level settings take precedence unless set to inherit global settings.
      *
-     * @return array{driver: string, printer_name: string, connection: string, ip: string, port: int, paper_width: int, auto_print: bool}
+     * @return array{driver: string, configured_driver: string, printer_name: string, connection: string, ip: string, port: int, paper_width: int, auto_print: bool}
      */
     public function resolvePrinterConfig(Order $order): array
     {
@@ -95,22 +144,23 @@ class ThermalPrinterService
     /**
      * Resolve effective printer settings for an event (or global defaults when null/inherited).
      *
-     * @return array{driver: string, printer_name: string, connection: string, ip: string, port: int, paper_width: int, auto_print: bool}
+     * @return array{driver: string, configured_driver: string, printer_name: string, connection: string, ip: string, port: int, paper_width: int, auto_print: bool}
      */
     public function resolvePrinterConfigForEvent(?Event $event): array
     {
         if ($event && $event->printer_mode && $event->printer_mode !== Event::PRINTER_MODE_INHERIT_GLOBAL) {
             $mode = $event->printer_mode;
             $driver = match ($mode) {
+                Event::PRINTER_MODE_AUTO => $this->resolveAutoDriverForEvent($event),
                 Event::PRINTER_MODE_WINDOWS_USB => 'windows_usb',
                 Event::PRINTER_MODE_NETWORK => 'network',
                 Event::PRINTER_MODE_STALL_BROWSER => 'stall_browser',
                 default => 'log',
             };
-            $connection = match ($mode) {
-                Event::PRINTER_MODE_WINDOWS_USB => 'usb',
-                Event::PRINTER_MODE_NETWORK => 'network',
-                Event::PRINTER_MODE_STALL_BROWSER => 'browser',
+            $connection = match ($driver) {
+                'windows_usb' => 'usb',
+                'network' => 'network',
+                'stall_browser' => 'browser',
                 default => 'log',
             };
 
@@ -121,6 +171,7 @@ class ThermalPrinterService
 
             return [
                 'driver' => $driver,
+                'configured_driver' => $mode,
                 'printer_name' => $resolvedName,
                 'connection' => $connection,
                 'ip' => trim((string) ($event->printer_ip ?? '')),
@@ -130,7 +181,10 @@ class ThermalPrinterService
             ];
         }
 
-        $globalDriver = (string) $this->settings->get('printer_driver', 'log');
+        $configuredGlobalDriver = (string) $this->settings->get('printer_driver', 'log');
+        $globalDriver = $configuredGlobalDriver === Event::PRINTER_MODE_AUTO
+            ? $this->resolveAutoDriverForEvent($event)
+            : $configuredGlobalDriver;
         $globalName = trim((string) $this->settings->get('printer_name', $globalDriver === 'windows_usb' ? '' : 'POS-80 Thermal'));
         $defaultConnection = match ($globalDriver) {
             'windows_usb' => 'usb',
@@ -138,16 +192,33 @@ class ThermalPrinterService
             'network' => 'network',
             default => 'log',
         };
+        $storedConnection = (string) $this->settings->get('printer_connection', $defaultConnection);
 
         return [
             'driver' => $globalDriver,
+            'configured_driver' => $configuredGlobalDriver,
             'printer_name' => $globalName,
-            'connection' => (string) $this->settings->get('printer_connection', $defaultConnection),
+            'connection' => $configuredGlobalDriver === Event::PRINTER_MODE_AUTO || $storedConnection === 'auto'
+                ? $defaultConnection
+                : $storedConnection,
             'ip' => trim((string) $this->settings->get('printer_ip', '192.168.1.100')),
             'port' => (int) $this->settings->get('printer_port', 9100),
             'paper_width' => (int) $this->settings->get('printer_paper_width', 80),
             'auto_print' => filter_var($this->settings->get('printer_auto_print', false), FILTER_VALIDATE_BOOLEAN),
         ];
+    }
+
+    private function resolveAutoDriverForEvent(?Event $event): string
+    {
+        if ($this->isDirectWindowsSpoolerSupported()) {
+            return 'windows_usb';
+        }
+
+        if ($event && $this->isUsbAgentOnline($event->id)) {
+            return 'windows_usb';
+        }
+
+        return 'stall_browser';
     }
 
     /**

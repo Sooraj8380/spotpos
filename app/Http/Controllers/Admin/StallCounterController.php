@@ -60,7 +60,7 @@ class StallCounterController extends Controller
 
         $printerConfig = $currentEvent ? $this->printerService->resolvePrinterConfigForEvent($currentEvent) : null;
         $usesSpotPull = $printerConfig ? $this->printerService->isSpotPullDriver($printerConfig['driver']) : false;
-        $usesBrowserAutoPrint = $printerConfig ? $this->printerService->isBrowserAutoPrintDriver($printerConfig['driver']) : false;
+        $usesBrowserAutoPrint = $currentEvent ? $this->printerService->shouldUseBrowserAutoPrint($currentEvent, $printerConfig) : false;
         $printerDiagnostics = $currentEvent ? $this->buildPrinterDiagnostics($currentEvent) : null;
 
         return view('admin.stall.counter', [
@@ -73,7 +73,7 @@ class StallCounterController extends Controller
             'usesSpotPull' => $usesSpotPull,
             'usesBrowserAutoPrint' => $usesBrowserAutoPrint,
             'directWindowsSupported' => $this->printerService->isDirectWindowsSpoolerSupported(),
-            'stallPrintAgentKey' => $currentEvent ? $this->settings->ensureStallPrintAgentKey() : null,
+            'stallPrintAgentKey' => $currentEvent?->ensurePrintAgentKey(),
             'printerDiagnostics' => $printerDiagnostics,
         ]);
     }
@@ -91,14 +91,16 @@ class StallCounterController extends Controller
 
         $printerConfig = $currentEvent ? $this->printerService->resolvePrinterConfigForEvent($currentEvent) : null;
         $usesSpotPull = $printerConfig ? $this->printerService->isSpotPullDriver($printerConfig['driver']) : false;
+        $usesBrowserAutoPrint = $currentEvent ? $this->printerService->shouldUseBrowserAutoPrint($currentEvent, $printerConfig) : false;
         $printerDiagnostics = $currentEvent ? $this->buildPrinterDiagnostics($currentEvent) : null;
 
         return view('admin.stall.logs', [
             'currentEvent' => $currentEvent,
             'printerConfig' => $printerConfig,
             'usesSpotPull' => $usesSpotPull,
+            'usesBrowserAutoPrint' => $usesBrowserAutoPrint,
             'directWindowsSupported' => $this->printerService->isDirectWindowsSpoolerSupported(),
-            'stallPrintAgentKey' => $currentEvent ? $this->settings->ensureStallPrintAgentKey() : null,
+            'stallPrintAgentKey' => $currentEvent?->ensurePrintAgentKey(),
             'printerDiagnostics' => $printerDiagnostics,
         ]);
     }
@@ -121,6 +123,64 @@ class StallCounterController extends Controller
             'Content-Type' => 'application/zip',
             'Content-Disposition' => 'attachment; filename="' . $package['filename'] . '"',
             'Cache-Control' => 'no-store, no-cache, must-revalidate',
+        ]);
+    }
+
+    public function products(Request $request): View|RedirectResponse
+    {
+        if (! $this->isStallHandler()) {
+            return redirect()->route('admin.products.index');
+        }
+
+        $selectedEventId = $this->resolveScopedEventId($request, false);
+        $currentEvent = $selectedEventId
+            ? Event::query()->find($selectedEventId)
+            : null;
+
+        $search = trim((string) $request->query('search', ''));
+        $stockStatus = (string) $request->query('stock_status', '');
+        $events = $this->filterEventsForCurrentUser($request);
+
+        $products = collect();
+        $totalCount = 0;
+        $inStockCount = 0;
+        $outOfStockCount = 0;
+
+        if ($currentEvent) {
+            $baseQuery = $currentEvent->products()->where('products.is_active', true);
+
+            $totalCount = (clone $baseQuery)->count();
+            $inStockCount = (clone $baseQuery)
+                ->wherePivot('stock_status', Product::STOCK_IN_STOCK)
+                ->count();
+            $outOfStockCount = max(0, $totalCount - $inStockCount);
+
+            $products = (clone $baseQuery)
+                ->when($search !== '', function ($query) use ($search): void {
+                    $query->where(function ($q) use ($search): void {
+                        $q->where('products.name', 'like', "%{$search}%")
+                            ->orWhere('products.description', 'like', "%{$search}%");
+                    });
+                })
+                ->when(in_array($stockStatus, [Product::STOCK_IN_STOCK, Product::STOCK_OUT_OF_STOCK], true), function ($query) use ($stockStatus): void {
+                    $query->wherePivot('stock_status', $stockStatus);
+                })
+                ->orderBy('products.sort_order')
+                ->orderBy('products.name')
+                ->paginate(15)
+                ->withQueryString();
+        }
+
+        return view('admin.stall.products', [
+            'currentEvent' => $currentEvent,
+            'events' => $events,
+            'products' => $products,
+            'search' => $search,
+            'stockStatus' => $stockStatus,
+            'totalCount' => $totalCount,
+            'inStockCount' => $inStockCount,
+            'outOfStockCount' => $outOfStockCount,
+            'isStallHandler' => true,
         ]);
     }
 
@@ -155,8 +215,50 @@ class StallCounterController extends Controller
         $this->authorizeResourceEvent($eventId);
         $request->session()->put('active_stall_event_id', $eventId);
 
+        $event = Event::query()->find($eventId);
+        $message = $event ? "Switched active stall to '{$event->name}'." : 'Switched active event workspace.';
+
+        if ($request->boolean('_redirect_back')) {
+            $previousUrl = url()->previous();
+            if ($previousUrl !== '' && ! str_contains($previousUrl, '/stall/select')) {
+                return redirect()->to($this->replaceEventQueryParam($previousUrl, $eventId))
+                    ->with('success', $message);
+            }
+        }
+
         return redirect()->route('admin.stall.counter', ['event_id' => $eventId])
-            ->with('success', 'Switched active event workspace.');
+            ->with('success', $message);
+    }
+
+    private function replaceEventQueryParam(string $url, int $eventId): string
+    {
+        $parts = parse_url($url);
+        if (! is_array($parts) || ! isset($parts['path'])) {
+            return route('admin.stall.counter', ['event_id' => $eventId]);
+        }
+
+        $query = [];
+        if (! empty($parts['query'])) {
+            parse_str($parts['query'], $query);
+        }
+
+        if (array_key_exists('event_id', $query)) {
+            $query['event_id'] = (string) $eventId;
+        }
+
+        $rebuilt = '';
+        if (! empty($parts['scheme']) && ! empty($parts['host'])) {
+            $rebuilt .= $parts['scheme'] . '://' . $parts['host'];
+            if (! empty($parts['port'])) {
+                $rebuilt .= ':' . $parts['port'];
+            }
+        }
+        $rebuilt .= $parts['path'];
+        if ($query !== []) {
+            $rebuilt .= '?' . http_build_query($query);
+        }
+
+        return $rebuilt;
     }
 
     public function feed(Request $request): JsonResponse
@@ -267,6 +369,19 @@ class StallCounterController extends Controller
             return response()->json(['jobs' => []]);
         }
 
+        $event = Event::query()->find($eventId);
+        if (! $event) {
+            return response()->json(['jobs' => []]);
+        }
+
+        $config = $this->printerService->resolvePrinterConfigForEvent($event);
+        if (! $this->printerService->shouldUseBrowserAutoPrint($event, $config)) {
+            return response()->json([
+                'jobs' => [],
+                'paused_for_agent' => $this->printerService->isUsbAgentOnline($event->id),
+            ]);
+        }
+
         $recentCutoff = now()->subHours(24);
         $staleClaimCutoff = now()->subSeconds(45);
 
@@ -340,6 +455,7 @@ class StallCounterController extends Controller
         $validated = $request->validate([
             'status' => ['required', 'in:success,failed'],
             'error_message' => ['nullable', 'string', 'max:500'],
+            'printer_name' => ['nullable', 'string', 'max:100'],
         ]);
 
         $updated = DB::transaction(function () use ($printerJob, $validated): PrinterJob {
@@ -348,6 +464,7 @@ class StallCounterController extends Controller
 
             if ($validated['status'] === 'success') {
                 $locked->update([
+                    'printer_name' => ! empty($validated['printer_name']) ? $validated['printer_name'] : $locked->printer_name,
                     'status' => PrinterJob::STATUS_SUCCESS,
                     'printed_at' => now(),
                     'printed_by' => auth()->id(),
@@ -489,10 +606,12 @@ class StallCounterController extends Controller
     {
         $config = $this->printerService->resolvePrinterConfigForEvent($event);
         $driver = $config['driver'];
+        $configuredDriver = (string) ($config['configured_driver'] ?? $driver);
         $printerName = $config['printer_name'] !== '' ? $config['printer_name'] : 'POS-80C';
         $autoPrint = (bool) $config['auto_print'];
         $directWindowsSupported = $this->printerService->isDirectWindowsSpoolerSupported();
-        $usesWindowsAgent = $driver === 'windows_usb' && ! $directWindowsSupported;
+        $supportsUsbAgent = ! $directWindowsSupported && in_array($configuredDriver, ['auto', 'windows_usb'], true);
+        $browserAutoPrint = $this->printerService->shouldUseBrowserAutoPrint($event, $config);
 
         $recentCutoff = now()->subHours(24);
         $pendingCount = PrinterJob::query()
@@ -529,34 +648,41 @@ class StallCounterController extends Controller
         } elseif ($driver === 'network' && $config['ip'] === '') {
             $level = 'danger';
             $reason = 'Network printer IP address is missing.';
-        } elseif ($usesWindowsAgent) {
-            if (! $agentOnline) {
-                $level = ($pendingCount > 0 || $failedCount > 0) ? 'danger' : 'warning';
-                $lastSeenHint = $seenAt ? ('Last seen ' . $seenAt->diffForHumans() . '.') : 'Not connected yet.';
-                $reason = 'Windows Print Connector is offline (' . $lastSeenHint . ') Click "Download Print Connector" on the Windows PC connected to ' . $printerName . ' and double-click Install-and-Start-Printer.bat once.';
-            } elseif ($failedCount > 0 && $latestFailed?->error_message) {
+        } elseif ($supportsUsbAgent && $agentOnline) {
+            if ($failedCount > 0 && $latestFailed?->error_message) {
                 $level = 'danger';
-                $reason = 'Print agent is online, but printing failed on ' . $printerName . ': ' . $latestFailed->error_message;
+                $reason = 'USB Print Agent is online, but printing failed on ' . $printerName . ': ' . $latestFailed->error_message;
             } elseif ($pendingCount > 0) {
                 $level = 'warning';
-                $reason = 'Print agent is online — ' . $pendingCount . ' job(s) waiting for ' . $printerName . ' response.';
+                $reason = 'USB Print Agent is online — ' . $pendingCount . ' job(s) waiting for ' . $printerName . ' response.';
             } else {
-                $reason = 'Connected to Windows Print Agent (' . $printerName . ', last checked ' . $seenAt->diffForHumans() . ').';
+                $reason = 'Connected to Windows USB Print Agent (' . $printerName . ', last checked ' . $seenAt->diffForHumans() . ').';
             }
         } elseif ($failedCount > 0 && $latestFailed?->error_message) {
             $level = 'danger';
             $reason = 'Last print job failed: ' . $latestFailed->error_message;
-        } elseif ($driver === 'stall_browser') {
-            $reason = 'Browser Pull Auto-Print active — keep Spot Counter open in Chrome to print queued tokens.';
+        } elseif ($browserAutoPrint) {
+            if ($pendingCount > 0) {
+                $level = 'warning';
+                $reason = 'Live Browser Auto-Print active for ' . $printerName . ' — ' . $pendingCount . ' job(s) queued for your open SpotPOS Chrome tab.';
+            } else {
+                $reason = 'Live Browser Auto-Print active for ' . $printerName . ' — keep SpotPOS open in Chrome (use --kiosk-printing for silent zero-popup prints).';
+            }
+        } elseif ($supportsUsbAgent && ! $agentOnline) {
+            $level = ($pendingCount > 0 || $failedCount > 0) ? 'danger' : 'warning';
+            $lastSeenHint = $seenAt ? ('Last seen ' . $seenAt->diffForHumans() . '.') : 'Not connected yet.';
+            $reason = 'Windows Print Connector is offline (' . $lastSeenHint . ')';
         } else {
             $reason = 'Direct Windows spooler active on local host (' . $printerName . ').';
         }
 
         return [
             'driver' => $driver,
+            'configured_driver' => $configuredDriver,
             'printer_name' => $printerName,
             'auto_print' => $autoPrint,
-            'uses_windows_agent' => $usesWindowsAgent,
+            'uses_windows_agent' => $supportsUsbAgent,
+            'browser_auto_print' => $browserAutoPrint,
             'agent_online' => $agentOnline,
             'agent_last_seen' => $seenAt?->diffForHumans(),
             'agent_last_seen_time' => $seenAt?->format('h:i:s A'),
@@ -587,7 +713,7 @@ class StallCounterController extends Controller
 
         if ($job->status === PrinterJob::STATUS_PRINTING) {
             if ($job->dispatch_mode === PrinterJob::DISPATCH_SPOT_PULL) {
-                return 'Claimed by print agent (attempt ' . max(1, (int) $job->attempts) . ') — waiting for ' . ($job->printer_name ?: 'POS-80C') . ' confirmation.';
+                return 'Claimed for printing (attempt ' . max(1, (int) $job->attempts) . ') — waiting for ' . ($job->printer_name ?: 'POS-80C') . ' confirmation.';
             }
 
             return 'Sending raw ESC/POS bytes to ' . ($job->printer_name ?: 'POS-80C') . '.';
@@ -595,19 +721,19 @@ class StallCounterController extends Controller
 
         // Pending status
         if ($job->dispatch_mode === PrinterJob::DISPATCH_SPOT_PULL) {
+            if ($diagnostics && ! empty($diagnostics['browser_auto_print'])) {
+                return 'Queued for Browser Auto-Print — prints automatically in your open SpotPOS Chrome tab.';
+            }
+
             if ($diagnostics && ! empty($diagnostics['uses_windows_agent']) && empty($diagnostics['agent_online'])) {
                 $seenNote = ! empty($diagnostics['agent_last_seen'])
                     ? 'last seen ' . $diagnostics['agent_last_seen']
                     : 'never connected';
 
-                return 'Not printed: Windows Print Connector is offline on the stall PC (' . $seenNote . '). Download and run the 1-click Print Connector for ' . ($job->printer_name ?: 'POS-80C') . '.';
+                return 'Not printed: Windows Print Connector is offline (' . $seenNote . '). Open SpotPOS in Chrome for Browser Auto-Print or run the Print Connector.';
             }
 
-            if ($diagnostics && ($diagnostics['driver'] ?? '') === 'stall_browser') {
-                return 'Queued for browser pull — waiting for open Spot Counter Chrome tab.';
-            }
-
-            return 'Queued for ' . ($job->printer_name ?: 'POS-80C') . ' — waiting for next agent poll.';
+            return 'Queued for ' . ($job->printer_name ?: 'POS-80C') . ' — waiting for next poll.';
         }
 
         return 'Queued on server for ' . ($job->printer_name ?: 'POS-80C') . '.';

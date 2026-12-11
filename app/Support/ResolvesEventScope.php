@@ -124,4 +124,26 @@ trait ResolvesEventScope
             ->orderBy('events.name')
             ->get(['events.id', 'events.name', 'events.code', 'events.place', 'events.is_active']);
     }
+
+    /**
+     * Events shown in filter dropdowns on Orders, Tokens, Payments, and Analytics screens:
+     * - Super Admins: all events.
+     * - Stall Handlers: ONLY the currently selected/active stall in their session.
+     */
+    protected function filterEventsForCurrentUser(Request $request): Collection
+    {
+        if (! $this->isStallHandler()) {
+            return $this->availableEventsForCurrentUser(false);
+        }
+
+        $selectedEventId = $this->resolveScopedEventId($request);
+        if (! $selectedEventId) {
+            return collect();
+        }
+
+        return $this->currentAdminUser()->events()
+            ->wherePivot('is_active', true)
+            ->where('events.id', $selectedEventId)
+            ->get(['events.id', 'events.name', 'events.code', 'events.place', 'events.is_active']);
+    }
 }

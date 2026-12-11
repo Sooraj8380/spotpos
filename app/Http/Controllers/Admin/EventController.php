@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Token;
+use App\Services\AnalyticsService;
 use App\Services\EventQrCodeService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,8 +21,10 @@ use Illuminate\View\View;
 
 class EventController extends Controller
 {
-    public function __construct(private readonly EventQrCodeService $qrCodeService)
-    {
+    public function __construct(
+        private readonly EventQrCodeService $qrCodeService,
+        private readonly AnalyticsService $analytics
+    ) {
     }
 
     public function index(Request $request): View
@@ -474,6 +477,69 @@ class EventController extends Controller
             'successPayments' => (int) ($summary->success_payments ?? 0),
             'pendingOrFailed' => (int) ($summary->pending_or_failed ?? 0),
             'totalCollected' => (float) ($summary->total_collected ?? 0),
+            'eventCounts' => $this->eventRecordCounts($event),
+        ]);
+    }
+
+    public function orderAnalytics(Request $request, Event $event): View
+    {
+        $this->ensureQrExists($event);
+
+        $defaultEnd = now()->endOfDay();
+        $defaultStart = now()->subDays(13)->startOfDay();
+        if ($event->created_at && $event->created_at->lt($defaultStart) && $event->created_at->diffInDays($defaultEnd) <= 365) {
+            $defaultStart = $event->created_at->copy()->startOfDay();
+        }
+
+        [$startDate, $endDate] = $this->analytics->resolveDateRange(
+            $request->query('start_date'),
+            $request->query('end_date'),
+            $defaultStart,
+            $defaultEnd
+        );
+
+        $report = $this->analytics->getOrderAnalytics($startDate, $endDate, $event->id);
+
+        return view('admin.events.order-analytics', [
+            'event' => $event,
+            'report' => $report,
+            'startDate' => $startDate->toDateString(),
+            'endDate' => $endDate->toDateString(),
+            'eventCounts' => $this->eventRecordCounts($event),
+        ]);
+    }
+
+    public function salesAnalytics(Request $request, Event $event): View
+    {
+        $this->ensureQrExists($event);
+
+        $defaultEnd = now()->endOfDay();
+        $defaultStart = now()->subDays(29)->startOfDay();
+        if ($event->created_at && $event->created_at->lt($defaultStart) && $event->created_at->diffInDays($defaultEnd) <= 365) {
+            $defaultStart = $event->created_at->copy()->startOfDay();
+        }
+
+        [$startDate, $endDate] = $this->analytics->resolveDateRange(
+            $request->query('start_date'),
+            $request->query('end_date'),
+            $defaultStart,
+            $defaultEnd
+        );
+
+        $rawStatus = (string) $request->query('payment_status', 'all');
+        $paymentStatus = ($rawStatus === 'all' || array_key_exists($rawStatus, Payment::STATUSES))
+            ? $rawStatus
+            : 'all';
+
+        $report = $this->analytics->getSalesAnalytics($startDate, $endDate, $paymentStatus, $event->id);
+
+        return view('admin.events.sales-analytics', [
+            'event' => $event,
+            'report' => $report,
+            'startDate' => $startDate->toDateString(),
+            'endDate' => $endDate->toDateString(),
+            'paymentStatus' => $paymentStatus,
+            'selectedEventId' => $event->id,
             'eventCounts' => $this->eventRecordCounts($event),
         ]);
     }

@@ -1,6 +1,8 @@
 window.SpotShop = (function () {
     'use strict';
 
+    const MAX_ITEM_QUANTITY = 50;
+
     // Clear any previously cached order history / customer profile from older versions
     try {
         localStorage.removeItem('spotpos_my_orders_v1');
@@ -47,7 +49,7 @@ window.SpotShop = (function () {
     function setItemQuantity(eventCode, productId, quantity) {
         const cart = readCart(eventCode);
         const key = String(productId);
-        const qty = Math.max(0, Math.min(100, parseInt(quantity, 10) || 0));
+        const qty = Math.max(0, Math.min(MAX_ITEM_QUANTITY, parseInt(quantity, 10) || 0));
 
         if (qty <= 0) {
             delete cart[key];

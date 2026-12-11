@@ -18,9 +18,12 @@
 @else
     @php
         $effectiveDriver = $printerConfig['driver'] ?? $currentEvent->printer_mode;
+        $configuredDriver = $printerConfig['configured_driver'] ?? $effectiveDriver;
         $effectiveAutoPrint = (bool) ($printerConfig['auto_print'] ?? $currentEvent->printer_auto_print);
         $isSpotPull = (bool) ($usesSpotPull ?? false);
-        $isWindowsFallback = $effectiveDriver === 'windows_usb' && $isSpotPull;
+        $isBrowserAutoPrint = (bool) ($usesBrowserAutoPrint ?? false);
+        $isWindowsFallback = ! ($directWindowsSupported ?? false) && in_array($configuredDriver, ['auto', 'windows_usb'], true);
+        $agentOnline = (bool) ($printerDiagnostics['agent_online'] ?? false);
         $paperMm = (int) ($printerConfig['paper_width'] ?? $currentEvent->printer_paper_width ?: 80);
         $displayPrinterName = ($printerConfig['printer_name'] ?? '') !== ''
             ? $printerConfig['printer_name']
@@ -44,13 +47,21 @@
                 <span class="badge-soft badge-soft-primary">{{ $currentEvent->code }}</span>
                 <strong class="small text-dark">{{ $currentEvent->name }}</strong>
                 <span class="text-secondary small">&bull; {{ $displayPrinterName }} ({{ $paperMm }}mm)</span>
-                @if ($isWindowsFallback)
-                    <span class="badge-soft {{ ($printerDiagnostics['agent_online'] ?? false) ? 'badge-soft-success' : 'badge-soft-danger' }}" id="logsAgentHealthBadge">
-                        {{ ($printerDiagnostics['agent_online'] ?? false) ? 'USB Agent Online' : 'USB Agent Offline' }}
+                @if ($isWindowsFallback && $agentOnline)
+                    <span class="badge-soft badge-soft-success" id="logsAgentHealthBadge">
+                        USB Agent Online
+                    </span>
+                @elseif ($isBrowserAutoPrint)
+                    <span class="badge-soft badge-soft-success" id="logsAgentHealthBadge">
+                        Browser Auto-Print Active
+                    </span>
+                @elseif ($isWindowsFallback)
+                    <span class="badge-soft badge-soft-warning" id="logsAgentHealthBadge">
+                        Auto-Print Paused
                     </span>
                 @else
                     <span class="badge-soft badge-soft-success" id="logsAgentHealthBadge">
-                        {{ $effectiveAutoPrint ? 'Auto-Print Active' : 'Manual Print' }}
+                        {{ $effectiveAutoPrint ? 'Direct Auto-Print Active' : 'Manual Print' }}
                     </span>
                 @endif
             </div>
@@ -68,15 +79,10 @@
             <div class="alert {{ $diagAlertClass }} py-2 px-3 mb-0 small d-flex align-items-center justify-content-between flex-wrap gap-2" id="logsReasonBanner">
                 <div>
                     <i class="bi bi-info-circle-fill me-1"></i>
-                    <strong>Reason / Status:</strong>
+                    <strong>Status:</strong>
                     <span id="logsReasonText">{{ $diagReason !== '' ? $diagReason : 'Checking stall printer status...' }}</span>
                 </div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    @if ($isWindowsFallback)
-                        <a href="{{ $connectorDownloadUrl }}" class="btn btn-xs btn-primary py-1 px-2" style="font-size: 0.74rem;">
-                            <i class="bi bi-download me-1"></i> Download Print Connector
-                        </a>
-                    @endif
                     <button type="button" class="btn btn-xs btn-outline-dark py-1 px-2" style="font-size: 0.74rem;" data-bs-toggle="modal" data-bs-target="#logsPrintSetupModal">
                         Setup Guide
                     </button>
@@ -124,16 +130,26 @@
             <div class="kpi-card">
                 <div class="d-flex justify-content-between align-items-start">
                     <div>
-                        <div class="kpi-label">USB Print Agent</div>
+                        <div class="kpi-label">Print Engine</div>
                         <div class="kpi-value mt-1 fs-6" id="logsKpiAgent">
-                            @if ($isWindowsFallback)
-                                {{ ($printerDiagnostics['agent_online'] ?? false) ? 'Online' : 'Offline' }}
+                            @if ($isWindowsFallback && $agentOnline)
+                                USB Agent Online
+                            @elseif ($isBrowserAutoPrint)
+                                Browser Auto-Print
+                            @elseif ($isWindowsFallback)
+                                Standby
                             @else
-                                Active
+                                Direct Windows
                             @endif
                         </div>
                         <div class="text-secondary" style="font-size: 0.7rem;" id="logsKpiAgentSub">
-                            {{ $printerDiagnostics['agent_last_seen'] ?? ($isWindowsFallback ? 'Not connected yet' : $displayPrinterName) }}
+                            @if ($isWindowsFallback && $agentOnline)
+                                {{ $printerDiagnostics['agent_last_seen'] ?? 'Connected' }}
+                            @elseif ($isBrowserAutoPrint)
+                                Chrome Tab Ready &bull; {{ $displayPrinterName }}
+                            @else
+                                {{ $displayPrinterName }}
+                            @endif
                         </div>
                     </div>
                     <div class="kpi-icon bg-info-subtle text-info"><i class="bi bi-usb-symbol"></i></div>
@@ -194,34 +210,54 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body small">
-                    @if ($isWindowsFallback)
-                        <div class="alert alert-primary bg-primary-subtle border-0 d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-                            <div>
-                                <div class="fw-bold text-primary-emphasis">1-Click Windows Print Connector</div>
-                                <div class="text-secondary" style="font-size: 0.78rem;">
-                                    Pre-configured for <strong>{{ $currentEvent->name }}</strong> &rarr; <strong>{{ $displayPrinterName }}</strong>. No commands or keys to type.
-                                </div>
+                    @if ($isWindowsFallback || $isBrowserAutoPrint)
+                        <div class="alert alert-success bg-success-subtle border-0 mb-3">
+                            <div class="fw-bold text-success-emphasis mb-1">
+                                <i class="bi bi-check-circle-fill me-1"></i> Live Browser Auto-Print (Zero Setup)
                             </div>
-                            <a href="{{ $connectorDownloadUrl }}" class="btn btn-sm btn-primary">
-                                <i class="bi bi-download me-1"></i> Download Print Connector (.zip)
-                            </a>
+                            <div class="text-secondary" style="font-size: 0.78rem;">
+                                Keep SpotPOS open in Chrome/Edge on the stall PC. New paid orders automatically print to your Windows default printer (<strong>{{ $displayPrinterName }}</strong>) without downloading any connector.
+                            </div>
                         </div>
-                        <ol class="ps-3 mb-3 d-flex flex-column gap-2">
-                            <li><strong>Download on the stall PC:</strong> Click <strong>Download Print Connector (.zip)</strong> above on the Windows PC connected to <strong>{{ $displayPrinterName }}</strong>.</li>
-                            <li><strong>Double-click once:</strong> Open the ZIP and double-click <code>Install-and-Start-Printer.bat</code>.</li>
-                            <li><strong>Done:</strong> The status flips to <strong>Online</strong>, creates a Desktop shortcut, and auto-starts whenever Windows restarts.</li>
+
+                        <div class="fw-semibold text-dark mb-1">Recommended: Silent Zero-Popup Chrome Shortcut</div>
+                        <ol class="ps-3 mb-3 d-flex flex-column gap-1">
+                            <li>Set <strong>{{ $displayPrinterName }}</strong> as your <strong>Default Printer</strong> in Windows.</li>
+                            <li>Open Chrome with <code>--kiosk-printing</code> so receipts print automatically without showing a Print dialog:
+                                <div class="bg-dark text-light rounded p-2 mt-1 font-monospace" style="font-size: 0.72rem; word-break: break-all;">"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing "{{ url('/admin/stall/counter') }}"</div>
+                            </li>
                         </ol>
-                        <details class="mb-0">
-                            <summary class="text-secondary fw-medium" style="cursor: pointer; font-size: 0.76rem;">Advanced: Manual command-line launch (if running from server repo)</summary>
-                            <div class="mt-2">
-                                <div class="bg-dark text-light rounded p-2 font-monospace" style="font-size: 0.72rem; word-break: break-all;">{{ $agentLaunchCmd }}</div>
-                                <div class="text-secondary mt-2" style="font-size: 0.72rem;">Hidden background mode (no console window):</div>
-                                <div class="bg-dark text-light rounded p-2 mt-1 font-monospace" style="font-size: 0.72rem; word-break: break-all;">{{ $agentSilentCmd }}</div>
-                                <div class="text-secondary mt-2" style="font-size: 0.72rem;">
-                                    Server URL: <code>{{ $liveServerUrl }}</code> &bull; Event Code: <code>{{ $currentEvent->code }}</code> &bull; Agent Key: <code>{{ $stallPrintAgentKey }}</code>
+
+                        @if ($isWindowsFallback)
+                            <details class="mb-0">
+                                <summary class="text-secondary fw-medium" style="cursor: pointer; font-size: 0.78rem;">
+                                    Optional: 1-Click Windows USB Print Connector (.zip) — prints even when Chrome is closed
+                                </summary>
+                                <div class="mt-2 border rounded p-3 bg-light">
+                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                        <div>
+                                            <div class="fw-bold text-dark">1-Click Windows Print Connector</div>
+                                            <div class="text-secondary" style="font-size: 0.76rem;">
+                                                Pre-configured for <strong>{{ $currentEvent->name }}</strong> &rarr; <strong>{{ $displayPrinterName }}</strong>.
+                                            </div>
+                                        </div>
+                                        <a href="{{ $connectorDownloadUrl }}" class="btn btn-sm btn-primary">
+                                            <i class="bi bi-download me-1"></i> Download Print Connector (.zip)
+                                        </a>
+                                    </div>
+                                    <ol class="ps-3 mb-2 d-flex flex-column gap-1" style="font-size: 0.76rem;">
+                                        <li>Download on the Windows PC connected to <strong>{{ $displayPrinterName }}</strong>.</li>
+                                        <li>Open the ZIP and double-click <code>Install-and-Start-Printer.bat</code> once.</li>
+                                    </ol>
+                                    <div class="bg-dark text-light rounded p-2 font-monospace" style="font-size: 0.72rem; word-break: break-all;">{{ $agentLaunchCmd }}</div>
+                                    <div class="text-secondary mt-2" style="font-size: 0.72rem;">Hidden background mode:</div>
+                                    <div class="bg-dark text-light rounded p-2 mt-1 font-monospace" style="font-size: 0.72rem; word-break: break-all;">{{ $agentSilentCmd }}</div>
+                                    <div class="text-secondary mt-2" style="font-size: 0.72rem;">
+                                        Server URL: <code>{{ $liveServerUrl }}</code> &bull; Event Code: <code>{{ $currentEvent->code }}</code> &bull; Agent Key: <code>{{ $stallPrintAgentKey }}</code>
+                                    </div>
                                 </div>
-                            </div>
-                        </details>
+                            </details>
+                        @endif
                     @else
                         <p class="mb-0 text-secondary">
                             SpotPOS is running locally on Windows and sends raw ESC/POS directly to <strong>{{ $displayPrinterName }}</strong> without needing a remote print connector.
@@ -292,21 +328,45 @@ document.addEventListener('DOMContentLoaded', function () {
         const kpiAgentEl = document.getElementById('logsKpiAgent');
         const kpiAgentSubEl = document.getElementById('logsKpiAgentSub');
 
-        if (diagnostics && diagnostics.uses_windows_agent) {
-            if (agentBadge) {
-                agentBadge.className = 'badge-soft ' + (diagnostics.agent_online ? 'badge-soft-success' : 'badge-soft-danger');
-                agentBadge.textContent = diagnostics.agent_online
-                    ? ('USB Agent Online' + (diagnostics.agent_last_seen_time ? ' (' + diagnostics.agent_last_seen_time + ')' : ''))
-                    : ('USB Agent Offline' + (diagnostics.agent_last_seen ? ' (' + diagnostics.agent_last_seen + ')' : ''));
-            }
-            if (kpiAgentEl) {
-                kpiAgentEl.textContent = diagnostics.agent_online ? 'Online' : 'Offline';
-                kpiAgentEl.className = 'kpi-value mt-1 fs-6 ' + (diagnostics.agent_online ? 'text-success' : 'text-danger');
-            }
-            if (kpiAgentSubEl) {
-                kpiAgentSubEl.textContent = diagnostics.agent_last_seen
-                    ? ('Last seen ' + diagnostics.agent_last_seen)
-                    : 'Not connected yet';
+        if (diagnostics) {
+            if (diagnostics.agent_online) {
+                if (agentBadge) {
+                    agentBadge.className = 'badge-soft badge-soft-success';
+                    agentBadge.textContent = 'USB Agent Online' + (diagnostics.agent_last_seen_time ? ' (' + diagnostics.agent_last_seen_time + ')' : '');
+                }
+                if (kpiAgentEl) {
+                    kpiAgentEl.textContent = 'USB Agent Online';
+                    kpiAgentEl.className = 'kpi-value mt-1 fs-6 text-success';
+                }
+                if (kpiAgentSubEl) {
+                    kpiAgentSubEl.textContent = diagnostics.agent_last_seen ? ('Last seen ' + diagnostics.agent_last_seen) : 'Connected';
+                }
+            } else if (diagnostics.browser_auto_print) {
+                if (agentBadge) {
+                    agentBadge.className = 'badge-soft badge-soft-success';
+                    agentBadge.textContent = 'Browser Auto-Print Active';
+                }
+                if (kpiAgentEl) {
+                    kpiAgentEl.textContent = 'Browser Auto-Print';
+                    kpiAgentEl.className = 'kpi-value mt-1 fs-6 text-success';
+                }
+                if (kpiAgentSubEl) {
+                    kpiAgentSubEl.textContent = 'Chrome Tab Ready • ' + (diagnostics.printer_name || 'POS-80C');
+                }
+            } else if (diagnostics.uses_windows_agent) {
+                if (agentBadge) {
+                    agentBadge.className = 'badge-soft badge-soft-warning';
+                    agentBadge.textContent = 'Auto-Print Paused';
+                }
+                if (kpiAgentEl) {
+                    kpiAgentEl.textContent = 'Standby';
+                    kpiAgentEl.className = 'kpi-value mt-1 fs-6 text-warning';
+                }
+                if (kpiAgentSubEl) {
+                    kpiAgentSubEl.textContent = diagnostics.agent_last_seen
+                        ? ('USB Agent last seen ' + diagnostics.agent_last_seen)
+                        : 'Enable Auto-Print or connect USB Agent';
+                }
             }
         }
 
@@ -420,7 +480,14 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    document.getElementById('refreshLogsBtn')?.addEventListener('click', loadLogs);
+    window.addEventListener('spotpos:print-job-updated', function () {
+        loadLogs();
+    });
+
+    document.getElementById('refreshLogsBtn')?.addEventListener('click', function () {
+        loadLogs();
+        window.SpotPosAutoPrinter?.pollNow();
+    });
 
     document.addEventListener('click', async function (e) {
         const retryBtn = e.target.closest('.js-log-retry');
@@ -437,6 +504,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 },
             });
             await loadLogs();
+            window.SpotPosAutoPrinter?.pollNow();
         } finally {
             retryBtn.disabled = false;
         }

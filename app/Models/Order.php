@@ -100,6 +100,56 @@ class Order extends Model
         return $this->hasMany(PrinterJob::class)->latest();
     }
 
+    public function isPaid(): bool
+    {
+        return $this->payment_status === Payment::STATUS_SUCCESS;
+    }
+
+    /**
+     * Validate whether this order can manually transition to the given order status.
+     * Returns null when valid, or a human-readable rejection reason when blocked.
+     */
+    public function orderStatusTransitionError(string $newStatus): ?string
+    {
+        if (! array_key_exists($newStatus, self::ORDER_STATUSES)) {
+            return 'Invalid order status selected.';
+        }
+
+        if ($newStatus === self::STATUS_PAID) {
+            return 'Orders cannot be manually marked as Paid without verified gateway payment.';
+        }
+
+        if ($newStatus === self::STATUS_PAYMENT_PENDING) {
+            return 'Order status cannot be manually set to Payment Pending.';
+        }
+
+        if ($newStatus === self::STATUS_REFUNDED) {
+            return 'Orders can only be marked as Refunded via payment refund processing.';
+        }
+
+        if ($this->payment_status === Payment::STATUS_REFUNDED || $this->order_status === self::STATUS_REFUNDED) {
+            return 'Refunded orders cannot be transitioned to another status.';
+        }
+
+        if ($this->order_status === self::STATUS_CANCELLED && $newStatus !== self::STATUS_CANCELLED) {
+            return 'Cancelled orders cannot be reopened or marked as ' . self::ORDER_STATUSES[$newStatus] . '.';
+        }
+
+        if (! $this->isPaid()) {
+            if ($newStatus === self::STATUS_CANCELLED) {
+                return null;
+            }
+
+            return 'Unpaid orders cannot be marked as ' . self::ORDER_STATUSES[$newStatus] . ' without verified payment.';
+        }
+
+        if ($this->order_status === self::STATUS_COMPLETED && $newStatus !== self::STATUS_COMPLETED) {
+            return 'Completed orders cannot be reverted to ' . self::ORDER_STATUSES[$newStatus] . '.';
+        }
+
+        return null;
+    }
+
     public function orderStatusLabel(): string
     {
         return self::ORDER_STATUSES[$this->order_status] ?? ucfirst(str_replace('_', ' ', $this->order_status));

@@ -20,55 +20,27 @@
 @endpush
 
 @section('content')
-@php
-    $counts = $eventCounts ?? [
-        'orders' => $event->orders()->count(),
-        'tokens' => $event->tokens()->count(),
-        'payments' => \App\Models\Payment::query()->whereHas('order', fn ($oq) => $oq->where('event_id', $event->id))->count(),
-    ];
-@endphp
-
 <div class="saas-card overflow-hidden">
     <!-- Unified Header: Event Identity & Navigation Tabs -->
-    <div class="saas-card-header flex-wrap gap-3 bg-white">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('admin.events.index') }}" class="btn btn-sm btn-light border me-1" title="Back to Events">
+    <div class="saas-card-header event-header-bar bg-white">
+        <div class="event-header-identity">
+            <a href="{{ route('admin.events.index') }}" class="btn btn-sm btn-light border flex-shrink-0" title="Back to Events">
                 <i class="bi bi-arrow-left"></i>
             </a>
-            <div>
-                <div class="d-flex flex-wrap align-items-center gap-2">
-                    <h3 class="h6 fw-bold mb-0">{{ $event->name }}</h3>
+            <div style="min-width: 0;">
+                <h3 class="h6 fw-bold mb-0 text-truncate" title="{{ $event->name }}">{{ $event->name }}</h3>
+                <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
                     <span class="badge-soft badge-soft-primary">{{ $event->code }}</span>
                     @if ($event->is_active)
-                        <span class="badge-soft badge-soft-success"><i class="bi bi-check-circle-fill me-1"></i>Active</span>
+                        <span class="badge-soft badge-soft-success"><i class="bi bi-check-circle-fill"></i> Active</span>
                     @else
-                        <span class="badge-soft badge-soft-secondary"><i class="bi bi-pause-circle-fill me-1"></i>Inactive</span>
+                        <span class="badge-soft badge-soft-secondary"><i class="bi bi-pause-circle-fill"></i> Inactive</span>
                     @endif
-                </div>
-                <div class="text-secondary mt-1" style="font-size: 0.78rem;">
-                    <i class="bi bi-geo-alt me-1"></i>{{ $event->place }} &mdash; {{ $event->address }}
-                    &bull; <i class="bi bi-telephone me-1"></i>{{ $event->phone_number }}
                 </div>
             </div>
         </div>
 
-        <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 ms-auto">
-            <a href="{{ route('admin.events.show', $event) }}" class="btn btn-sm btn-primary">
-                <i class="bi bi-grid-1x2 me-1"></i> Event Overview
-            </a>
-            <a href="{{ route('admin.events.orders', $event) }}" class="btn btn-sm btn-outline-primary">
-                <i class="bi bi-receipt-cutoff me-1"></i> Orders
-                <span class="badge bg-primary-subtle text-primary ms-1">{{ number_format($counts['orders']) }}</span>
-            </a>
-            <a href="{{ route('admin.events.tokens', $event) }}" class="btn btn-sm btn-outline-primary">
-                <i class="bi bi-ticket-perforated me-1"></i> Tokens
-                <span class="badge bg-primary-subtle text-primary ms-1">{{ number_format($counts['tokens']) }}</span>
-            </a>
-            <a href="{{ route('admin.events.payments', $event) }}" class="btn btn-sm btn-outline-primary">
-                <i class="bi bi-credit-card-2-front me-1"></i> Payments
-                <span class="badge bg-primary-subtle text-primary ms-1">{{ number_format($counts['payments']) }}</span>
-            </a>
-        </div>
+        @include('admin.events._nav_tabs', ['activeTab' => 'overview'])
     </div>
 
     <!-- Key Metrics Strip -->

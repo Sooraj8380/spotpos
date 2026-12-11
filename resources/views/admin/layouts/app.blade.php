@@ -45,6 +45,10 @@
                     <i class="bi bi-display-fill"></i>
                     <span>Spot Counter</span>
                 </a>
+                <a href="{{ route('admin.stall.products.index') }}" class="sidebar-link {{ request()->routeIs('admin.stall.products.*') ? 'active' : '' }}">
+                    <i class="bi bi-box-seam-fill"></i>
+                    <span>Products</span>
+                </a>
             @endif
             @if ($isSuperNav)
                 <a href="{{ route('admin.products.index') }}" class="sidebar-link {{ request()->routeIs('admin.products.*') ? 'active' : '' }}">
@@ -117,6 +121,53 @@
             </div>
 
             <div class="d-flex align-items-center gap-3">
+                @if (auth()->user()?->isStallHandler() && ($handlerAssignedEvents ?? collect())->isNotEmpty())
+                    @if ($handlerAssignedEvents->count() > 1)
+                        <div class="dropdown">
+                            <button class="btn btn-sm btn-outline-primary rounded-pill d-flex align-items-center gap-2 px-3 py-1" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Active Stall Workspace">
+                                <i class="bi bi-shop-window"></i>
+                                <span class="fw-semibold text-truncate" style="max-width: 180px;">
+                                    {{ $activeStallEvent ? $activeStallEvent->name : 'Select Stall' }}
+                                </span>
+                                <i class="bi bi-chevron-down small"></i>
+                            </button>
+                            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2" style="min-width: 260px;">
+                                <li class="px-3 py-2 border-bottom">
+                                    <div class="fw-semibold small text-dark">Switch Active Stall</div>
+                                    <div class="text-secondary" style="font-size: 0.72rem;">{{ $handlerAssignedEvents->count() }} assigned stalls</div>
+                                </li>
+                                @foreach ($handlerAssignedEvents as $assignedEv)
+                                    @php($isActiveSwitch = $activeStallEvent && (int) $activeStallEvent->id === (int) $assignedEv->id)
+                                    <li>
+                                        <form method="POST" action="{{ route('admin.stall.switch-event') }}">
+                                            @csrf
+                                            <input type="hidden" name="event_id" value="{{ $assignedEv->id }}">
+                                            <input type="hidden" name="_redirect_back" value="1">
+                                            <button type="submit" class="dropdown-item small py-2 d-flex align-items-center justify-content-between gap-2 {{ $isActiveSwitch ? 'active' : '' }}">
+                                                <span class="min-w-0 text-truncate">
+                                                    <span class="fw-semibold d-block text-truncate">{{ $assignedEv->name }}</span>
+                                                    <span class="d-block text-truncate {{ $isActiveSwitch ? 'text-white-50' : 'text-secondary' }}" style="font-size: 0.7rem;">
+                                                        {{ $assignedEv->place }} &bull; {{ $assignedEv->code }}
+                                                    </span>
+                                                </span>
+                                                @if ($isActiveSwitch)
+                                                    <i class="bi bi-check-lg flex-shrink-0"></i>
+                                                @elseif (! $assignedEv->is_active)
+                                                    <span class="badge-soft badge-soft-secondary flex-shrink-0" style="font-size: 0.65rem;">Ended</span>
+                                                @endif
+                                            </button>
+                                        </form>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @elseif ($activeStallEvent)
+                        <div class="d-none d-md-flex align-items-center gap-2 px-3 py-1 rounded-pill border bg-light small" title="Assigned Stall">
+                            <i class="bi bi-shop-window text-primary"></i>
+                            <span class="fw-semibold text-dark text-truncate" style="max-width: 180px;">{{ $activeStallEvent->name }}</span>
+                        </div>
+                    @endif
+                @endif
                 <div id="autoPrintTopbarPill" class="d-none align-items-center gap-2 px-2 py-1 rounded-pill border bg-light small" title="Stall Auto-Print Status">
                     <span class="rounded-circle bg-success d-inline-block" id="autoPrintTopbarDot" style="width: 8px; height: 8px;"></span>
                     <span class="fw-semibold text-dark" id="autoPrintTopbarText" style="font-size: 0.74rem;">Auto-Print Ready</span>

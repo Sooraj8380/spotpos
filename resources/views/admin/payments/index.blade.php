@@ -56,8 +56,6 @@
                 <tr>
                     <th>Order # / Token</th>
                     <th>Event / City</th>
-                    <th>Razorpay Order / Payment ID</th>
-                    <th>RRN / Ref</th>
                     <th class="text-end">Amount</th>
                     <th>Method</th>
                     <th>Status</th>
@@ -85,11 +83,6 @@
                                 <span class="badge-soft badge-soft-secondary">General</span>
                             @endif
                         </td>
-                        <td class="font-monospace small">
-                            <div>{{ $payment->razorpay_order_id ?? '—' }}</div>
-                            <div class="text-secondary" style="font-size: 0.72rem;">{{ $payment->razorpay_payment_id ?? '—' }}</div>
-                        </td>
-                        <td class="font-monospace small text-secondary">{{ $payment->acquirer_rrn ?? $payment->acquirer_upi_txn_id ?? '—' }}</td>
                         <td class="text-end fw-bold">
                             {{ $currencySymbol }}{{ number_format((float) $payment->amount, 2) }}
                             <span class="badge-soft badge-soft-secondary ms-1" style="font-size: 0.65rem;">{{ strtoupper($payment->gateway_mode ?? 'test') }}</span>
@@ -107,7 +100,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="9" class="text-center py-5 text-secondary">No payments found.</td></tr>
+                    <tr><td colspan="7" class="text-center py-5 text-secondary">No payments found.</td></tr>
                 @endforelse
             </tbody>
         </table>

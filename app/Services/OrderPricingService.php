@@ -13,6 +13,8 @@ use Illuminate\Validation\ValidationException;
 
 class OrderPricingService
 {
+    public const MAX_ITEM_QUANTITY = 50;
+
     /**
      * Validate product availability (in_stock & active; event-scoped when event is provided) and compute authoritative totals.
      *
@@ -41,10 +43,25 @@ class OrderPricingService
         $totalGst = 0.0;
         $totalProducts = 0;
         $calculatedItems = [];
+        $seenProductIds = [];
 
         foreach ($requestedItems as $row) {
             $productId = (int) ($row['product_id'] ?? 0);
-            $qty = max(1, (int) ($row['quantity'] ?? 1));
+            $qty = (int) ($row['quantity'] ?? 0);
+
+            if ($qty < 1 || $qty > self::MAX_ITEM_QUANTITY) {
+                throw ValidationException::withMessages([
+                    'items' => 'Quantity per product must be between 1 and ' . self::MAX_ITEM_QUANTITY . '.',
+                ]);
+            }
+
+            if (isset($seenProductIds[$productId])) {
+                throw ValidationException::withMessages([
+                    'items' => 'Duplicate products are not allowed in the cart.',
+                ]);
+            }
+
+            $seenProductIds[$productId] = true;
             $product = $products->get($productId);
 
             if (! $product) {

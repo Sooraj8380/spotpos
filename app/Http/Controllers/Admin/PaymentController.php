@@ -50,7 +50,7 @@ class PaymentController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        $events = $this->availableEventsForCurrentUser(false);
+        $events = $this->filterEventsForCurrentUser($request);
         $isStallHandler = $this->isStallHandler();
 
         return view('admin.payments.index', compact('payments', 'events', 'eventId', 'isStallHandler', 'search', 'status', 'dateFrom', 'dateTo'));

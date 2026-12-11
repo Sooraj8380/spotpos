@@ -11,7 +11,7 @@
         ->take(2)
         ->map(fn ($part) => strtoupper(mb_substr($part, 0, 1)))
         ->implode('') ?: strtoupper(mb_substr($user->name, 0, 1));
-    $currentAssignedEvent = $handledEvents->first(fn ($ev) => (bool) ($ev->pivot->is_active ?? false));
+    $currentAssignedEvents = $handledEvents->filter(fn ($ev) => (bool) ($ev->pivot->is_active ?? false))->values();
 @endphp
 
 {{-- Top Card: Handler Profile Identity & All Details in One Row --}}
@@ -106,20 +106,34 @@
                         </div>
                         <div class="small fw-semibold text-dark text-truncate">All Active &amp; Past Stalls</div>
                     </div>
-                @elseif ($currentAssignedEvent)
+                @elseif ($currentAssignedEvents->isNotEmpty())
                     <div class="p-2 px-3 rounded-3 border h-100 d-flex flex-column justify-content-center" style="background: #eef2ff; border-color: #c7d2fe !important;">
                         <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
                             <span class="text-uppercase fw-bold text-truncate" style="font-size: 0.68rem; letter-spacing: 0.05em; color: #4338ca;">
-                                <i class="bi bi-pin-angle-fill me-1"></i>Current Stall
+                                <i class="bi bi-pin-angle-fill me-1"></i>{{ $currentAssignedEvents->count() === 1 ? 'Current Stall' : 'Current Stalls (' . $currentAssignedEvents->count() . ')' }}
                             </span>
                             <span class="badge-soft badge-soft-success" style="font-size: 0.65rem; padding: 0.1rem 0.45rem;">Active</span>
                         </div>
-                        <a href="{{ route('admin.events.show', $currentAssignedEvent) }}" class="small fw-bold text-dark text-decoration-none d-block text-truncate" title="{{ $currentAssignedEvent->name }}">
-                            {{ $currentAssignedEvent->name }}
-                        </a>
-                        <div class="text-secondary text-truncate" style="font-size: 0.72rem;">
-                            {{ $currentAssignedEvent->place }}@if ($currentAssignedEvent->code) &bull; <span class="font-monospace">{{ $currentAssignedEvent->code }}</span>@endif
-                        </div>
+                        @if ($currentAssignedEvents->count() === 1)
+                            @php($onlyStall = $currentAssignedEvents->first())
+                            <a href="{{ route('admin.events.show', $onlyStall) }}" class="small fw-bold text-dark text-decoration-none d-block text-truncate" title="{{ $onlyStall->name }}">
+                                {{ $onlyStall->name }}
+                            </a>
+                            <div class="text-secondary text-truncate" style="font-size: 0.72rem;">
+                                {{ $onlyStall->place }}@if ($onlyStall->code) &bull; <span class="font-monospace">{{ $onlyStall->code }}</span>@endif
+                            </div>
+                        @else
+                            <div class="d-flex flex-wrap gap-1">
+                                @foreach ($currentAssignedEvents->take(3) as $assignedEv)
+                                    <a href="{{ route('admin.events.show', $assignedEv) }}" class="badge-soft badge-soft-info text-decoration-none text-truncate" style="max-width: 100%;" title="{{ $assignedEv->name }} ({{ $assignedEv->place }})">
+                                        {{ $assignedEv->name }}
+                                    </a>
+                                @endforeach
+                                @if ($currentAssignedEvents->count() > 3)
+                                    <span class="badge-soft badge-soft-secondary">+{{ $currentAssignedEvents->count() - 3 }} more</span>
+                                @endif
+                            </div>
+                        @endif
                     </div>
                 @else
                     <div class="p-2 px-3 bg-white border rounded-3 h-100 d-flex flex-column justify-content-center">

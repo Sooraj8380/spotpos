@@ -37,7 +37,7 @@ class WindowsPrintConnectorService
             'server_url' => rtrim($serverUrl, '/'),
             'event_code' => (string) $event->code,
             'event_name' => (string) $event->name,
-            'agent_key' => $this->settings->ensureStallPrintAgentKey(),
+            'agent_key' => $event->ensurePrintAgentKey(),
             'printer_name' => $resolvedPrinter,
             'poll_seconds' => 2,
         ];

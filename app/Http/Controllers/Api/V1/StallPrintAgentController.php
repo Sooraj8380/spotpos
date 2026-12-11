@@ -6,22 +6,18 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\PrinterJob;
 use App\Models\Token;
-use App\Services\SettingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class StallPrintAgentController extends Controller
 {
-    public function __construct(private readonly SettingService $settings)
-    {
-    }
-
     public function queue(Request $request): JsonResponse
     {
-        $this->authorizeAgent($request);
+        if ($this->extractProvidedKey($request) === '') {
+            abort(403, 'Unauthorized stall print agent key.');
+        }
 
         $eventCode = trim((string) $request->query('event', ''));
         if ($eventCode === '') {
@@ -29,9 +25,7 @@ class StallPrintAgentController extends Controller
         }
 
         $event = Event::query()->where('code', $eventCode)->first();
-        if (! $event) {
-            return response()->json(['message' => 'Event not found.'], 404);
-        }
+        $this->authorizeAgentForEvent($request, $event);
 
         $this->recordHeartbeat($event->id, $request->ip());
 
@@ -91,7 +85,8 @@ class StallPrintAgentController extends Controller
 
     public function ack(Request $request, PrinterJob $printerJob): JsonResponse
     {
-        $this->authorizeAgent($request);
+        $printerJob->loadMissing('event');
+        $this->authorizeAgentForEvent($request, $printerJob->event);
 
         $validated = $request->validate([
             'status' => ['required', 'in:success,failed'],
@@ -175,12 +170,15 @@ class StallPrintAgentController extends Controller
         Cache::put(self::heartbeatCacheKey($eventId), $payload, now()->addHours(24));
     }
 
-    private function authorizeAgent(Request $request): void
+    private function extractProvidedKey(Request $request): string
     {
-        $expected = $this->settings->ensureStallPrintAgentKey();
+        return trim((string) ($request->header('X-Stall-Print-Key') ?: $request->query('agent_key', '')));
+    }
 
-        $provided = trim((string) ($request->header('X-Stall-Print-Key') ?: $request->query('agent_key', '')));
-        if ($provided === '' || ! hash_equals($expected, $provided)) {
+    private function authorizeAgentForEvent(Request $request, ?Event $event): void
+    {
+        $provided = $this->extractProvidedKey($request);
+        if ($provided === '' || ! $event || ! $event->matchesPrintAgentKey($provided)) {
             abort(403, 'Unauthorized stall print agent key.');
         }
     }

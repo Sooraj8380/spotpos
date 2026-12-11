@@ -122,22 +122,53 @@
                     <h3 class="h6 fw-bold mb-0"><i class="bi bi-printer me-2 text-primary"></i>POS-80C Thermal Printer Configuration</h3>
                 </div>
                 <div class="saas-card-body">
-                    <input type="hidden" name="printer_driver" value="windows_usb">
-                    <input type="hidden" name="printer_connection" value="usb">
-                    <input type="hidden" name="printer_ip" value="{{ old('printer_ip', $settings['printer_ip'] ?? '127.0.0.1') }}">
-                    <input type="hidden" name="printer_port" value="9100">
-                    <input type="hidden" name="printer_paper_width" value="80">
+                    @php
+                        $selectedDriver = old('printer_driver', $settings['printer_driver'] ?? 'auto');
+                        $selectedPaper = (string) old('printer_paper_width', $settings['printer_paper_width'] ?? '80');
+                        $driverOptions = [
+                            'auto' => 'Smart Auto-Print (Local Windows USB / Live Browser & Optional USB Agent)',
+                            'stall_browser' => 'Browser Auto-Print (Zero Setup, Uses Chrome Tab)',
+                            'windows_usb' => 'Windows USB / Raw ESC/POS (Local Direct or Live Connector)',
+                            'network' => 'Direct Network Thermal Printer (IP:9100)',
+                            'log' => 'Log Only (Testing / Dry Run)',
+                        ];
+                    @endphp
+                    <input type="hidden" name="printer_connection" value="{{ old('printer_connection', $settings['printer_connection'] ?? 'auto') }}">
+                    <input type="hidden" name="printer_port" value="{{ old('printer_port', $settings['printer_port'] ?? '9100') }}">
 
                     <div class="row g-3 align-items-end">
                         <div class="col-md-5">
+                            <label for="settings_printer_driver" class="form-label small fw-medium">Default Print Mode</label>
+                            <select id="settings_printer_driver" name="printer_driver" class="form-select">
+                                @foreach ($driverOptions as $driverKey => $driverLabel)
+                                    <option value="{{ $driverKey }}" {{ $selectedDriver === $driverKey ? 'selected' : '' }}>
+                                        {{ $driverLabel }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            <div class="form-text" style="font-size: 0.72rem;">Smart Auto-Print runs raw ESC/POS locally on Windows and Chrome Auto-Print on Live without downloading connectors.</div>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label small fw-medium">Thermal Printer Name</label>
                             <input type="text" name="printer_name" value="{{ old('printer_name', $settings['printer_name'] ?? 'POS-80C') }}" class="form-control" placeholder="POS-80C">
-                            <div class="form-text" style="font-size: 0.72rem;">Direct USB ESC/POS printing (80mm thermal roll).</div>
+                            <div class="form-text" style="font-size: 0.72rem;">Target Windows / thermal printer (e.g. <code>POS-80C</code>).</div>
+                        </div>
+                        <div class="col-md-3">
+                            <label for="settings_printer_paper_width" class="form-label small fw-medium">Roll Width</label>
+                            <select id="settings_printer_paper_width" name="printer_paper_width" class="form-select">
+                                <option value="80" {{ $selectedPaper === '80' ? 'selected' : '' }}>80mm Thermal</option>
+                                <option value="58" {{ $selectedPaper === '58' ? 'selected' : '' }}>58mm Thermal</option>
+                            </select>
+                        </div>
+                        <div class="col-md-5 {{ $selectedDriver === 'network' ? '' : 'd-none' }}" id="settingsPrinterIpWrap">
+                            <label for="settings_printer_ip" class="form-label small fw-medium">Network Printer IP</label>
+                            <input type="text" id="settings_printer_ip" name="printer_ip" value="{{ old('printer_ip', $settings['printer_ip'] ?? '192.168.1.100') }}" class="form-control" placeholder="192.168.1.100">
                         </div>
                         <div class="col-md-7">
-                            <label class="form-label small fw-medium mb-1">Stall Print Agent Key <span class="text-secondary fw-normal">(auto-embedded in the downloadable Windows Print Connector)</span></label>
-                            <input type="text" readonly class="form-control font-monospace bg-light" value="{{ $stallPrintAgentKey ?? '' }}" onclick="this.select()">
-                            <div class="form-text" style="font-size: 0.72rem;">Used by the Windows print agent on the PC connected to <code>POS-80C</code>.</div>
+                            <label class="form-label small fw-medium mb-1">USB Print Agent Keys <span class="text-secondary fw-normal">(isolated per event)</span></label>
+                            <div class="form-control bg-light text-secondary small">
+                                Each event generates its own unique Print Agent Key. Open the event's <strong>Stall Counter</strong> or <strong>Print Logs</strong> setup modal to view the key or download its pre-configured Windows Print Connector.
+                            </div>
                         </div>
                     </div>
                     <div class="form-check form-switch mt-3">
@@ -156,3 +187,19 @@
     </div>
 </form>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const driverSelect = document.getElementById('settings_printer_driver');
+    const ipWrap = document.getElementById('settingsPrinterIpWrap');
+    if (driverSelect && ipWrap) {
+        const syncIp = function () {
+            ipWrap.classList.toggle('d-none', driverSelect.value !== 'network');
+        };
+        driverSelect.addEventListener('change', syncIp);
+        syncIp();
+    }
+});
+</script>
+@endpush

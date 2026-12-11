@@ -58,7 +58,7 @@ class TokenController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        $events = $this->availableEventsForCurrentUser(false);
+        $events = $this->filterEventsForCurrentUser($request);
         $isStallHandler = $this->isStallHandler();
 
         return view('admin.tokens.index', compact('tokens', 'events', 'isStallHandler', 'search', 'paymentStatus', 'date', 'eventId'));
@@ -132,14 +132,21 @@ class TokenController extends Controller
 
         if ($request->expectsJson()) {
             $statusCode = $job->status === PrinterJob::STATUS_FAILED ? 422 : 200;
+            $token->loadMissing('order.event');
+            $browserPrint = $this->printerService->shouldUseBrowserAutoPrint($token->order?->event);
 
             return response()->json([
                 'status' => $job->status,
                 'job_id' => $job->id,
                 'printer_name' => $job->printer_name,
+                'browser_auto_print' => $browserPrint,
+                'receipt_url' => route('admin.tokens.receipt', ['token' => $token->id, 'autoprint' => 1, 'reprint' => $isReprint ? 1 : 0]),
+                'ack_url' => route('admin.stall.print-jobs.ack', $job),
                 'message' => match ($job->status) {
                     PrinterJob::STATUS_FAILED => 'Thermal print failed: ' . $job->error_message,
-                    PrinterJob::STATUS_PENDING => "Token {$token->token_number} queued for stall print.",
+                    PrinterJob::STATUS_PENDING => $browserPrint
+                        ? "Token {$token->token_number} queued — printing in browser..."
+                        : "Token {$token->token_number} queued for stall print.",
                     default => "Token {$token->token_number} printed directly to {$job->printer_name}.",
                 },
             ], $statusCode);
