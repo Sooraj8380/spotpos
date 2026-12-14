@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Event;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\PrinterJob;
 use App\Models\Token;
@@ -242,6 +243,18 @@ class SilentPrintFlowTest extends TestCase
             'paid_at' => now(),
         ]);
 
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_name' => 'Filter Coffee',
+            'unit_price' => 100.00,
+            'gst_percentage' => 5.00,
+            'discount_percentage' => 0.00,
+            'quantity' => 1,
+            'discount_amount' => 0.00,
+            'gst_amount' => 5.00,
+            'line_total' => 105.00,
+        ]);
+
         $token = Token::create([
             'order_id' => $order->id,
             'event_id' => $event->id,
@@ -274,6 +287,10 @@ class SilentPrintFlowTest extends TestCase
         $this->assertStringContainsString('TKN-001', $afterToken);
         $this->assertStringContainsString('Bengaluru Coffee Pop-up', $afterToken);
         $this->assertStringContainsString('ORD-20261214-0001', $afterToken);
+        $this->assertStringContainsString(str_repeat('-', 45), $afterToken);
+        $this->assertStringNotContainsString(str_repeat('-', 48), $afterToken);
+        $this->assertMatchesRegularExpression('/ITEM\s+QTY\s+PRICE/', $afterToken);
+        $this->assertMatchesRegularExpression('/Filter Coffee\s+x1\s+105\.00/', $afterToken);
 
         $htmlRes = $this->actingAs($admin)->get(route('admin.tokens.receipt', ['token' => $token, 'reprint' => 1]));
         $htmlRes->assertOk();
@@ -294,15 +311,21 @@ class SilentPrintFlowTest extends TestCase
         $this->assertStringNotContainsString('REPRINT', $html);
         $this->assertStringContainsString('TKN-001', $html);
         $this->assertStringContainsString('Bengaluru Coffee Pop-up', $html);
+        $this->assertStringContainsString('<th class="price-col">PRICE</th>', $html);
+        $this->assertStringContainsString('<td class="price-col">105.00</td>', $html);
 
         $showJsonRes = $this->actingAs($admin)->getJson(route('admin.tokens.show', $token));
-        $showJsonRes->assertOk();
+        $showJsonRes->assertOk()
+            ->assertJsonPath('order.items.0.line_total', '105.00');
         $this->assertStringStartsWith('data:image/png;base64,', (string) $showJsonRes->json('logo_url'));
 
-        // Verify 58mm roll scales raster logo down cleanly to 176px (22 bytes/row)
+        // Verify 58mm roll scales raster logo down cleanly to 176px (22 bytes/row) and keeps right margin gap (30 cols)
         $event->update(['printer_paper_width' => 58]);
         $escPos58 = $printerService->buildEscPosTokenReceipt($order->fresh('event'), $token, false);
         $this->assertStringContainsString("\x1D\x76\x30\x00\x16\x00", $escPos58);
+        $this->assertStringContainsString(str_repeat('-', 30), $escPos58);
+        $this->assertStringNotContainsString(str_repeat('-', 32), $escPos58);
+        $this->assertMatchesRegularExpression('/Filter Coffee\s+x1\s+105\.00/', $escPos58);
     }
 
     public function test_admin_settings_can_toggle_printing_logo_image_in_token_bill(): void

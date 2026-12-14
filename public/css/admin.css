@@ -874,7 +874,7 @@ body {
     max-width: 100%;
     margin: 2px auto;
     background: #fff;
-    padding: 3mm 2mm 11mm;
+    padding: 3mm 4mm 11mm 3mm;
     font-family: 'Consolas', 'Courier New', 'Segoe UI', monospace;
     font-size: 12px;
     line-height: 1.35;
@@ -884,7 +884,7 @@ body {
 
 .thermal-ticket-preview.is-58mm {
     width: 48mm;
-    padding: 2.5mm 1.5mm 9mm;
+    padding: 2.5mm 3mm 9mm 2.5mm;
     font-size: 11px;
 }
 
@@ -1037,11 +1037,21 @@ body {
 
 .thermal-ticket-preview .items-table th.qty-col {
     text-align: right;
-    width: 13mm;
+    width: 11mm;
+    padding-right: 6px;
 }
 
 .thermal-ticket-preview.is-58mm .items-table th.qty-col {
-    width: 11mm;
+    width: 9mm;
+}
+
+.thermal-ticket-preview .items-table th.price-col {
+    text-align: right;
+    width: 17mm;
+}
+
+.thermal-ticket-preview.is-58mm .items-table th.price-col {
+    width: 14mm;
 }
 
 .thermal-ticket-preview .items-table td {
@@ -1061,6 +1071,13 @@ body {
 }
 
 .thermal-ticket-preview .items-table td.qty-col {
+    text-align: right;
+    font-weight: 400;
+    white-space: nowrap;
+    padding-right: 6px;
+}
+
+.thermal-ticket-preview .items-table td.price-col {
     text-align: right;
     font-weight: 400;
     white-space: nowrap;

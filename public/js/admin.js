@@ -100,7 +100,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const tokenTitleEl = document.getElementById('tokenDetailsModalTitle');
     const tokenBodyEl = document.getElementById('tokenDetailsModalBody');
     const tokenOrderBtn = document.getElementById('tokenDetailsOpenOrderBtn');
-    const tokenPrintPreviewBtn = document.getElementById('tokenDetailsPrintPreviewBtn');
     const tokenModal = tokenModalEl ? new bootstrap.Modal(tokenModalEl) : null;
 
     function escapeHtml(value) {
@@ -121,7 +120,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
         tokenTitleEl.textContent = trigger.getAttribute('data-token-number') || 'Token Preview';
         tokenOrderBtn?.classList.add('d-none');
-        tokenPrintPreviewBtn?.classList.add('d-none');
         tokenBodyEl.innerHTML = `
             <div class="text-center py-4 text-secondary small">
                 <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
@@ -155,11 +153,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
             tokenTitleEl.textContent = data.token_number || 'Token Preview';
 
-            if (data.receipt_url && tokenPrintPreviewBtn) {
-                tokenPrintPreviewBtn.href = data.receipt_url;
-                tokenPrintPreviewBtn.classList.remove('d-none');
-            }
-
             if (order.url && tokenOrderBtn) {
                 tokenOrderBtn.href = order.url;
                 tokenOrderBtn.classList.remove('d-none');
@@ -186,10 +179,11 @@ document.addEventListener('DOMContentLoaded', function () {
                         <tr>
                             <td class="item-name">${escapeHtml(item.name)}</td>
                             <td class="qty-col">x${escapeHtml(item.qty)}</td>
+                            <td class="price-col">${escapeHtml(item.line_total ?? '0.00')}</td>
                         </tr>
                     `;
                 }).join('')
-                : '<tr><td colspan="2" class="center">No items found.</td></tr>';
+                : '<tr><td colspan="3" class="center">No items found.</td></tr>';
 
             const notesHtml = order.notes
                 ? `
@@ -248,6 +242,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <tr>
                                     <th>ITEM</th>
                                     <th class="qty-col">QTY</th>
+                                    <th class="price-col">PRICE</th>
                                 </tr>
                             </thead>
                             <tbody>${itemsRows}</tbody>

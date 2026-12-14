@@ -119,14 +119,6 @@
                                     <i class="bi bi-printer"></i>
                                 </button>
                             </form>
-                            <a
-                                href="{{ route('admin.tokens.receipt', ['token' => $token]) }}"
-                                target="_blank"
-                                class="btn btn-sm btn-icon btn-outline-secondary"
-                                title="Preview Token Ticket"
-                            >
-                                <i class="bi bi-ticket-perforated"></i>
-                            </a>
                         </td>
                     </tr>
                 @empty

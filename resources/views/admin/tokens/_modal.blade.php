@@ -16,9 +16,6 @@
                 </div>
             </div>
             <div class="modal-footer border-top bg-light bg-opacity-50">
-                <a href="#" target="_blank" class="btn btn-sm btn-outline-secondary d-none" id="tokenDetailsPrintPreviewBtn">
-                    <i class="bi bi-ticket-perforated me-1"></i> Open Ticket View
-                </a>
                 <a href="#" class="btn btn-sm btn-primary d-none" id="tokenDetailsOpenOrderBtn">
                     <i class="bi bi-receipt-cutoff me-1"></i> View Order
                 </a>

@@ -154,9 +154,6 @@
                             <a href="{{ route('admin.orders.show', $order) }}" class="btn btn-sm btn-icon btn-outline-primary" title="View Details">
                                 <i class="bi bi-eye"></i>
                             </a>
-                            <a href="{{ route('admin.orders.receipt.preview', $order) }}" target="_blank" class="btn btn-sm btn-icon btn-outline-secondary" title="Print Order Receipt">
-                                <i class="bi bi-printer"></i>
-                            </a>
                         </td>
                     </tr>
                 @empty

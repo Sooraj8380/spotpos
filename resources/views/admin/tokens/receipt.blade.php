@@ -58,7 +58,7 @@
             max-width: 100%;
             margin: 10px auto 20px;
             background: #fff;
-            padding: {{ $paperWidth === 58 ? '2.5mm 1.5mm 9mm' : '3mm 2mm 11mm' }};
+            padding: {{ $paperWidth === 58 ? '2.5mm 3mm 9mm 2.5mm' : '3mm 4mm 11mm 3mm' }};
             font-size: {{ $paperWidth === 58 ? '11px' : '12px' }};
             line-height: 1.35;
             color: #000;
@@ -154,7 +154,13 @@
 
         .items-table th.qty-col {
             text-align: right;
-            width: {{ $paperWidth === 58 ? '11mm' : '13mm' }};
+            width: {{ $paperWidth === 58 ? '9mm' : '11mm' }};
+            padding-right: 6px;
+        }
+
+        .items-table th.price-col {
+            text-align: right;
+            width: {{ $paperWidth === 58 ? '14mm' : '17mm' }};
         }
 
         .items-table td {
@@ -169,6 +175,13 @@
         }
 
         .items-table td.qty-col {
+            text-align: right;
+            font-weight: 400;
+            white-space: nowrap;
+            padding-right: 6px;
+        }
+
+        .items-table td.price-col {
             text-align: right;
             font-weight: 400;
             white-space: nowrap;
@@ -201,7 +214,7 @@
 
         @media print {
             html, body {
-                width: {{ $paperWidth }}mm;
+                width: 100%;
                 background: #fff !important;
                 margin: 0 !important;
                 padding: 0 !important;
@@ -212,8 +225,10 @@
             }
 
             .ticket {
-                width: {{ $contentWidthMm }}mm;
+                width: 100%;
+                max-width: {{ $contentWidthMm }}mm;
                 margin: 0 auto !important;
+                padding: {{ $paperWidth === 58 ? '2.5mm 3mm 9mm 2.5mm' : '3mm 4mm 11mm 3mm' }};
                 box-shadow: none !important;
                 page-break-inside: avoid;
             }
@@ -282,6 +297,7 @@
                     <tr>
                         <th>ITEM</th>
                         <th class="qty-col">QTY</th>
+                        <th class="price-col">PRICE</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -289,6 +305,7 @@
                         <tr>
                             <td class="item-name">{{ $item->product_name }}</td>
                             <td class="qty-col">x{{ $item->quantity }}</td>
+                            <td class="price-col">{{ number_format((float) $item->line_total, 2) }}</td>
                         </tr>
                     @endforeach
                 </tbody>

@@ -919,13 +919,6 @@ document.addEventListener('DOMContentLoaded', function () {
                     </button>
                 `);
             }
-            if (job.receipt_url) {
-                actions.push(`
-                    <a href="${esc(job.receipt_url)}" target="_blank" class="btn btn-sm btn-outline-secondary" title="Preview Ticket">
-                        <i class="bi bi-ticket-perforated"></i>
-                    </a>
-                `);
-            }
 
             return `
                 <tr>
@@ -951,7 +944,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     </td>
                     <td class="small text-secondary text-nowrap">${esc(timeText)}</td>
                     <td class="text-end text-nowrap">
-                        <div class="d-inline-flex gap-1">${actions.join('')}</div>
+                        ${actions.length ? `<div class="d-inline-flex gap-1">${actions.join('')}</div>` : '<span class="text-secondary small">—</span>'}
                     </td>
                 </tr>
             `;

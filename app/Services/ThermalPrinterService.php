@@ -578,7 +578,7 @@ class ThermalPrinterService
     {
         $config = $this->resolvePrinterConfig($order);
         $shopName = $this->sanitizeEscPosText((string) $this->settings->get('shop_name', 'SpotPOS Cafe & Bistro'));
-        $width = $config['paper_width'] >= 80 ? 48 : 32;
+        $width = $config['paper_width'] >= 80 ? 45 : 30;
         $divider = str_repeat('-', $width);
 
         $esc = "\x1B";
@@ -620,19 +620,21 @@ class ThermalPrinterService
 
         $lines[] = $divider;
 
-        $qtyCol = 6;
-        $nameCol = max(16, $width - $qtyCol - 1);
-        $lines[] = $esc . 'E' . "\x01" . sprintf("%-{$nameCol}s %{$qtyCol}s", 'ITEM', 'QTY') . $esc . 'E' . "\x00";
+        $qtyCol = $width >= 45 ? 5 : 4;
+        $priceCol = $width >= 45 ? 10 : 9;
+        $nameCol = max(12, $width - $qtyCol - $priceCol - 2);
+        $lines[] = $esc . 'E' . "\x01" . sprintf("%-{$nameCol}s %{$qtyCol}s %{$priceCol}s", 'ITEM', 'QTY', 'PRICE') . $esc . 'E' . "\x00";
         $lines[] = $divider;
 
         foreach ($order->items as $item) {
             $cleanName = $this->sanitizeEscPosText($item->product_name);
             $wrapped = explode("\n", wordwrap($cleanName !== '' ? $cleanName : 'Item', $nameCol, "\n", true));
             $qtyLabel = 'x' . $item->quantity;
+            $priceLabel = number_format((float) $item->line_total, 2);
 
             foreach ($wrapped as $idx => $part) {
                 if ($idx === 0) {
-                    $lines[] = sprintf("%-{$nameCol}s %{$qtyCol}s", $part, $qtyLabel);
+                    $lines[] = sprintf("%-{$nameCol}s %{$qtyCol}s %{$priceCol}s", $part, $qtyLabel, $priceLabel);
                 } else {
                     $lines[] = $part;
                 }
@@ -665,7 +667,7 @@ class ThermalPrinterService
         $shopAddress = $this->sanitizeEscPosText((string) $this->settings->get('shop_address', ''));
         $shopPhone = $this->sanitizeEscPosText((string) $this->settings->get('shop_contact_number', ''));
         $gstin = $this->sanitizeEscPosText((string) $this->settings->get('gstin', ''));
-        $width = $config['paper_width'] >= 80 ? 48 : 32;
+        $width = $config['paper_width'] >= 80 ? 45 : 30;
         $divider = str_repeat('-', $width);
 
         $esc = "\x1B";
