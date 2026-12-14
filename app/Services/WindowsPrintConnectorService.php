@@ -295,10 +295,12 @@ while ($true) {
                 if ($null -ne $err -and $err -ne '' -and ($err -match '1905|1801')) {
                     $allPrinters = @([System.Drawing.Printing.PrinterSettings]::InstalledPrinters)
                     $candidates = @()
-                    $candidates += $allPrinters | Where-Object { $_ -ne $targetPrinter -and $_ -like '*POS*' }
+                    $candidates += $allPrinters | Where-Object { $_ -ne $targetPrinter -and $_ -notmatch 'PDF|XPS|OneNote|Fax' -and $_ -like '*POS*' }
                     try {
                         $defAlt = (New-Object System.Drawing.Printing.PrinterSettings).PrinterName
-                        if ($defAlt -and $defAlt -ne $targetPrinter) { $candidates += $defAlt }
+                        if ($defAlt -and $defAlt -ne $targetPrinter -and $defAlt -notmatch 'PDF|XPS|OneNote|Fax') {
+                            $candidates += $defAlt
+                        }
                     } catch {}
                     foreach ($alt in ($candidates | Select-Object -Unique)) {
                         $altErr = [SpotPosRawPrinterHelper]::SendBytesToPrinter([string]$alt, $bytes, "SpotPOS-$label")
@@ -306,6 +308,13 @@ while ($true) {
                             $targetPrinter = [string]$alt
                             $err = $null
                             break
+                        }
+                    }
+                    if ($null -ne $err -and $err -ne '') {
+                        $installedList = if ($allPrinters.Count -gt 0) { ($allPrinters -join ', ') } else { 'none' }
+                        $err = "$err Installed printers: $installedList"
+                        if ($err.Length -gt 480) {
+                            $err = $err.Substring(0, 477) + '...'
                         }
                     }
                 }
