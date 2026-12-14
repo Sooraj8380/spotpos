@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Event;
 use App\Models\PrinterJob;
 use App\Models\Token;
+use App\Services\ThermalPrinterService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -65,7 +66,7 @@ class StallPrintAgentController extends Controller
             return $jobs;
         });
 
-        $baseRequestUrl = rtrim($request->getSchemeAndHttpHost() . $request->getBaseUrl(), '/');
+        $baseRequestUrl = rtrim(url('/'), '/');
 
         $payload = $claimed->map(function (PrinterJob $job) use ($event, $baseRequestUrl): array {
             return [
@@ -80,7 +81,40 @@ class StallPrintAgentController extends Controller
             ];
         })->values();
 
+        $testJob = Cache::pull(ThermalPrinterService::testPrintCacheKey($event->id));
+        if (is_array($testJob) && ! empty($testJob['payload_base64'])) {
+            $testJob['ack_url'] = $baseRequestUrl . '/api/v1/stall-print/test-ack?event=' . urlencode((string) $event->code);
+            $payload->prepend($testJob);
+        }
+
         return response()->json(['jobs' => $payload]);
+    }
+
+    public function testAck(Request $request): JsonResponse
+    {
+        if ($this->extractProvidedKey($request) === '') {
+            abort(403, 'Unauthorized stall print agent key.');
+        }
+
+        $eventCode = trim((string) $request->query('event', ''));
+        $event = $eventCode !== '' ? Event::query()->where('code', $eventCode)->first() : null;
+        $this->authorizeAgentForEvent($request, $event);
+
+        $validated = $request->validate([
+            'status' => ['required', 'in:success,failed'],
+            'error_message' => ['nullable', 'string', 'max:500'],
+            'printer_name' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $this->recordHeartbeat(
+            $event->id,
+            $request->ip(),
+            $validated['status'] === 'success' ? PrinterJob::STATUS_SUCCESS : PrinterJob::STATUS_FAILED,
+            $validated['error_message'] ?? null,
+            $validated['printer_name'] ?? null
+        );
+
+        return response()->json(['status' => 'ok']);
     }
 
     public function ack(Request $request, PrinterJob $printerJob): JsonResponse

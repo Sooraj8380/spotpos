@@ -21,10 +21,10 @@ class Event extends Model
     public const PRINTER_MODE_INHERIT_GLOBAL = 'inherit_global';
 
     public const PRINTER_MODES = [
-        self::PRINTER_MODE_AUTO => 'Smart Auto-Print (Local Windows USB / Live Browser & Optional USB Agent)',
-        self::PRINTER_MODE_STALL_BROWSER => 'Browser Auto-Print (Zero Setup, Uses Chrome Tab)',
-        self::PRINTER_MODE_WINDOWS_USB => 'Windows USB / Raw ESC/POS (Local Direct or Live Connector)',
+        self::PRINTER_MODE_AUTO => 'Smart Auto-Print (Local USB / Live Silent Print Connector)',
+        self::PRINTER_MODE_WINDOWS_USB => 'Windows USB / Raw ESC/POS (Direct Silent Print)',
         self::PRINTER_MODE_NETWORK => 'Direct Network Thermal Printer (IP:9100)',
+        self::PRINTER_MODE_STALL_BROWSER => 'Browser Print Dialog (Manual Fallback)',
         self::PRINTER_MODE_LOG => 'Log Only (Testing / Dry Run)',
         self::PRINTER_MODE_INHERIT_GLOBAL => 'Inherit Global Printer Settings',
     ];

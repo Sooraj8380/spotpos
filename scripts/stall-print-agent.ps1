@@ -6,7 +6,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$AgentKey,
     [string]$PrinterName = '',
-    [int]$PollSeconds = 2
+    [int]$PollSeconds = 1
 )
 
 $ErrorActionPreference = 'Continue'
@@ -37,7 +37,7 @@ while ($true) {
         foreach ($job in @($res.jobs)) {
             $label = if ($job.token_number) { $job.token_number } else { $job.order_number }
             $targetPrinter = if ($PrinterName.Trim() -ne '') { $PrinterName.Trim() } elseif ($job.printer_name) { [string]$job.printer_name } else { '' }
-            $ackUri = if ($job.id) { "$baseUrl/api/v1/stall-print/jobs/$($job.id)/ack" } else { [string]$job.ack_url }
+            $ackUri = if ($job.ack_url) { [string]$job.ack_url } elseif ($job.id) { "$baseUrl/api/v1/stall-print/jobs/$($job.id)/ack" } else { '' }
 
             $tmpFile = [System.IO.Path]::GetTempFileName()
             try {

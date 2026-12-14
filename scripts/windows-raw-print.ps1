@@ -34,6 +34,7 @@ if ($bytes.Length -eq 0) {
 if (-not ('SpotPosRawPrinterHelper' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 
 public static class SpotPosRawPrinterHelper
@@ -56,7 +57,7 @@ public static class SpotPosRawPrinterHelper
     public static extern bool ClosePrinter(IntPtr hPrinter);
 
     [DllImport("winspool.drv", EntryPoint = "StartDocPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOW di);
+    public static extern int StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOW di);
 
     [DllImport("winspool.drv", EntryPoint = "EndDocPrinter", SetLastError = true)]
     public static extern bool EndDocPrinter(IntPtr hPrinter);
@@ -70,12 +71,18 @@ public static class SpotPosRawPrinterHelper
     [DllImport("winspool.drv", EntryPoint = "WritePrinter", SetLastError = true)]
     public static extern bool WritePrinter(IntPtr hPrinter, byte[] pBytes, int dwCount, out int dwWritten);
 
+    private static string FormatWin32Error(string step, string extra, int code)
+    {
+        string detail = new Win32Exception(code).Message;
+        return step + extra + " (Win32 error " + code + ": " + detail + ").";
+    }
+
     public static string SendBytesToPrinter(string printerName, byte[] bytes, string docName)
     {
         IntPtr hPrinter = IntPtr.Zero;
         if (!OpenPrinter(printerName, out hPrinter, IntPtr.Zero))
         {
-            return "OpenPrinter failed for '" + printerName + "' (Win32 error " + Marshal.GetLastWin32Error() + ").";
+            return FormatWin32Error("OpenPrinter failed", " for '" + printerName + "'", Marshal.GetLastWin32Error());
         }
 
         try
@@ -86,16 +93,16 @@ public static class SpotPosRawPrinterHelper
                 pDataType = "RAW"
             };
 
-            if (!StartDocPrinter(hPrinter, 1, di))
+            if (StartDocPrinter(hPrinter, 1, di) == 0)
             {
-                return "StartDocPrinter failed (Win32 error " + Marshal.GetLastWin32Error() + ").";
+                return FormatWin32Error("StartDocPrinter failed", " on '" + printerName + "'", Marshal.GetLastWin32Error());
             }
 
             try
             {
                 if (!StartPagePrinter(hPrinter))
                 {
-                    return "StartPagePrinter failed (Win32 error " + Marshal.GetLastWin32Error() + ").";
+                    return FormatWin32Error("StartPagePrinter failed", " on '" + printerName + "'", Marshal.GetLastWin32Error());
                 }
 
                 try
@@ -103,7 +110,7 @@ public static class SpotPosRawPrinterHelper
                     int written = 0;
                     if (!WritePrinter(hPrinter, bytes, bytes.Length, out written))
                     {
-                        return "WritePrinter failed (Win32 error " + Marshal.GetLastWin32Error() + ").";
+                        return FormatWin32Error("WritePrinter failed", " on '" + printerName + "'", Marshal.GetLastWin32Error());
                     }
                     if (written != bytes.Length)
                     {

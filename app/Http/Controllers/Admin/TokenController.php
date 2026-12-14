@@ -140,13 +140,13 @@ class TokenController extends Controller
                 'job_id' => $job->id,
                 'printer_name' => $job->printer_name,
                 'browser_auto_print' => $browserPrint,
-                'receipt_url' => route('admin.tokens.receipt', ['token' => $token->id, 'autoprint' => 1, 'reprint' => $isReprint ? 1 : 0]),
+                'receipt_url' => route('admin.tokens.receipt', ['token' => $token->id, 'reprint' => $isReprint ? 1 : 0]),
                 'ack_url' => route('admin.stall.print-jobs.ack', $job),
                 'message' => match ($job->status) {
                     PrinterJob::STATUS_FAILED => 'Thermal print failed: ' . $job->error_message,
                     PrinterJob::STATUS_PENDING => $browserPrint
-                        ? "Token {$token->token_number} queued — printing in browser..."
-                        : "Token {$token->token_number} queued for stall print.",
+                        ? "Token {$token->token_number} queued — opening browser print..."
+                        : "Token {$token->token_number} queued for Silent Print Connector ({$job->printer_name}).",
                     default => "Token {$token->token_number} printed directly to {$job->printer_name}.",
                 },
             ], $statusCode);

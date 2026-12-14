@@ -62,6 +62,7 @@ Route::prefix('admin')->middleware('prevent.back')->group(function (): void {
         Route::get('/stall/feed', [StallCounterController::class, 'feed'])->name('stall.feed');
         Route::get('/stall/print-queue', [StallCounterController::class, 'printQueue'])->name('stall.print-queue');
         Route::get('/stall/print-agent/download', [StallCounterController::class, 'downloadPrintAgent'])->name('stall.print-agent.download');
+        Route::post('/stall/print-test', [StallCounterController::class, 'sendTestPrint'])->name('stall.print-test');
         Route::post('/stall/print-jobs/{printerJob}/ack', [StallCounterController::class, 'ackPrintJob'])->name('stall.print-jobs.ack');
         Route::post('/stall/print-jobs/{printerJob}/retry', [StallCounterController::class, 'retryPrintJob'])->name('stall.print-jobs.retry');
         Route::get('/stall/products', [StallCounterController::class, 'products'])->name('stall.products.index');

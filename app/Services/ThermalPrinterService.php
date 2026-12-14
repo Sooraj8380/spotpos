@@ -97,11 +97,11 @@ class ThermalPrinterService
     }
 
     /**
-     * Determine whether the open stall Chrome tab should auto-print queued jobs.
+     * Determine whether the open stall browser tab should trigger window.print().
      *
-     * On local Windows, direct winspool.drv handles 'auto' and 'windows_usb' natively.
-     * On remote Linux, 'auto' and 'windows_usb' use Browser Auto-Print automatically whenever
-     * no headless USB Print Agent is connected, and yield seamlessly if an agent connects.
+     * Only enabled when explicitly set to 'stall_browser'. 'auto' and 'windows_usb'
+     * print silently via direct winspool.drv (local) or the Silent Windows Print Connector (Live)
+     * without ever opening a browser print popup dialog.
      *
      * @param  array<string, mixed>|null  $config
      */
@@ -112,20 +112,7 @@ class ThermalPrinterService
             return false;
         }
 
-        if ($resolved['driver'] === 'stall_browser') {
-            return true;
-        }
-
-        if ($this->isDirectWindowsSpoolerSupported()) {
-            return false;
-        }
-
-        $configuredDriver = (string) ($resolved['configured_driver'] ?? $resolved['driver']);
-        if (! in_array($configuredDriver, ['auto', 'windows_usb'], true)) {
-            return false;
-        }
-
-        return ! $this->isUsbAgentOnline($event?->id);
+        return $resolved['driver'] === 'stall_browser';
     }
 
     /**
@@ -210,15 +197,136 @@ class ThermalPrinterService
 
     private function resolveAutoDriverForEvent(?Event $event): string
     {
-        if ($this->isDirectWindowsSpoolerSupported()) {
-            return 'windows_usb';
+        // Always route 'auto' through Windows USB ESC/POS (direct winspool.drv on local Windows,
+        // or Silent Windows Print Connector queue on remote Linux) so no browser print dialog pops up.
+        return 'windows_usb';
+    }
+
+    public static function testPrintCacheKey(int $eventId): string
+    {
+        return "stall_print_test_job.{$eventId}";
+    }
+
+    /**
+     * Dispatch a lightweight ESC/POS test ticket without creating a dummy order or token.
+     *
+     * @return array{status: string, message: string, printer_name: string}
+     */
+    public function dispatchTestPrint(Event $event): array
+    {
+        $config = $this->resolvePrinterConfigForEvent($event);
+        $driver = $config['driver'];
+        $printerName = $config['printer_name'] !== '' ? $config['printer_name'] : 'POS-80C';
+        $payload = $this->buildEscPosTestTicket($event, $config);
+
+        if ($driver === 'log') {
+            Log::info('Thermal printer test ticket (log driver)', [
+                'event_id' => $event->id,
+                'event_code' => $event->code,
+                'printer_name' => $printerName,
+            ]);
+
+            return [
+                'status' => 'logged',
+                'printer_name' => $printerName,
+                'message' => 'Test print logged to laravel.log (Printer mode is currently Log Only).',
+            ];
         }
 
-        if ($event && $this->isUsbAgentOnline($event->id)) {
-            return 'windows_usb';
+        if ($driver === 'network') {
+            $this->sendToNetworkPrinter($payload, $config['ip'], $config['port']);
+
+            return [
+                'status' => 'printed',
+                'printer_name' => $config['ip'] . ':' . $config['port'],
+                'message' => "Test ticket sent directly to network printer {$config['ip']}:{$config['port']}.",
+            ];
         }
 
-        return 'stall_browser';
+        if ($driver === 'windows_usb' && $this->isDirectWindowsSpoolerSupported()) {
+            $resolvedPrinter = $this->sendToWindowsPrinter($payload, $config['printer_name'], 'SpotPOS-TEST');
+
+            return [
+                'status' => 'printed',
+                'printer_name' => $resolvedPrinter ?: $printerName,
+                'message' => 'Test ticket printed directly to ' . ($resolvedPrinter ?: $printerName) . '.',
+            ];
+        }
+
+        if ($this->isSpotPullDriver($driver)) {
+            Cache::put(self::testPrintCacheKey($event->id), [
+                'id' => 0,
+                'is_test' => true,
+                'event_code' => $event->code,
+                'token_number' => 'TEST-PRINT',
+                'order_number' => 'TEST-' . $event->code,
+                'printer_name' => $printerName,
+                'paper_width' => (int) ($config['paper_width'] ?: 80),
+                'payload_base64' => base64_encode($payload),
+            ], now()->addMinutes(5));
+
+            $agentOnline = $this->isUsbAgentOnline($event->id);
+
+            return [
+                'status' => 'queued',
+                'printer_name' => $printerName,
+                'message' => $agentOnline
+                    ? "Test ticket sent to Silent Print Connector for {$printerName} (prints in ~1s)."
+                    : "Test ticket queued for {$printerName}. Run Install-and-Start-Printer.bat on the stall PC to print it automatically.",
+            ];
+        }
+
+        return [
+            'status' => 'queued',
+            'printer_name' => $printerName,
+            'message' => "Test ticket prepared for {$printerName}.",
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $config
+     */
+    public function buildEscPosTestTicket(Event $event, ?array $config = null): string
+    {
+        $resolved = $config ?? $this->resolvePrinterConfigForEvent($event);
+        $shopName = $this->sanitizeEscPosText((string) $this->settings->get('shop_name', 'SpotPOS Cafe & Bistro'));
+        $width = ((int) ($resolved['paper_width'] ?? 80)) >= 80 ? 48 : 32;
+        $divider = str_repeat('-', $width);
+        $printerLabel = ($resolved['printer_name'] ?? '') !== '' ? (string) $resolved['printer_name'] : 'POS-80C';
+
+        $esc = "\x1B";
+        $gs = "\x1D";
+
+        $lines = [
+            $esc . '@' . $esc . 'a' . "\x01",
+            $esc . 'E' . "\x01" . strtoupper($shopName) . $esc . 'E' . "\x00",
+            $esc . 'E' . "\x01" . strtoupper($this->sanitizeEscPosText($event->name)) . $esc . 'E' . "\x00",
+            strtoupper($this->sanitizeEscPosText($event->place)) . ' (' . $this->sanitizeEscPosText($event->code) . ')',
+            $divider,
+            $gs . '!' . "\x11" . $esc . 'E' . "\x01" . 'TEST PRINT OK' . $esc . 'E' . "\x00" . $gs . '!' . "\x00",
+            $divider,
+            $esc . 'a' . "\x00",
+        ];
+
+        foreach ($this->formatEscPosMetaRow('Printer', $printerLabel, $width) as $line) {
+            $lines[] = $line;
+        }
+        foreach ($this->formatEscPosMetaRow('Width', ((int) ($resolved['paper_width'] ?? 80)) . 'mm Thermal', $width) as $line) {
+            $lines[] = $line;
+        }
+        foreach ($this->formatEscPosMetaRow('Mode', 'Silent Auto-Print (No Popup)', $width) as $line) {
+            $lines[] = $line;
+        }
+        foreach ($this->formatEscPosMetaRow('Time', now()->format('d M Y, h:i:s A'), $width) as $line) {
+            $lines[] = $line;
+        }
+
+        $lines[] = $divider;
+        $lines[] = $esc . 'a' . "\x01" . 'Zero-popup direct print verified!';
+        $lines[] = "\n\n\n\n\n";
+        $lines[] = $gs . 'V' . "\x01";
+
+        return implode("\n", $lines);
     }
 
     /**

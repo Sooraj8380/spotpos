@@ -39,7 +39,7 @@ class WindowsPrintConnectorService
             'event_name' => (string) $event->name,
             'agent_key' => $event->ensurePrintAgentKey(),
             'printer_name' => $resolvedPrinter,
-            'poll_seconds' => 2,
+            'poll_seconds' => 1,
         ];
 
         $configJson = json_encode($config, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
@@ -111,6 +111,7 @@ $pollSeconds = [Math]::Max(1, [int]($cfg.poll_seconds))
 if (-not ('SpotPosRawPrinterHelper' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
+using System.ComponentModel;
 using System.Runtime.InteropServices;
 
 public static class SpotPosRawPrinterHelper
@@ -133,7 +134,7 @@ public static class SpotPosRawPrinterHelper
     public static extern bool ClosePrinter(IntPtr hPrinter);
 
     [DllImport("winspool.drv", EntryPoint = "StartDocPrinterW", SetLastError = true, CharSet = CharSet.Unicode)]
-    public static extern bool StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOW di);
+    public static extern int StartDocPrinter(IntPtr hPrinter, int level, [In, MarshalAs(UnmanagedType.LPStruct)] DOCINFOW di);
 
     [DllImport("winspool.drv", EntryPoint = "EndDocPrinter", SetLastError = true)]
     public static extern bool EndDocPrinter(IntPtr hPrinter);
@@ -147,12 +148,18 @@ public static class SpotPosRawPrinterHelper
     [DllImport("winspool.drv", EntryPoint = "WritePrinter", SetLastError = true)]
     public static extern bool WritePrinter(IntPtr hPrinter, byte[] pBytes, int dwCount, out int dwWritten);
 
+    private static string FormatWin32Error(string step, string extra, int code)
+    {
+        string detail = new Win32Exception(code).Message;
+        return step + extra + " (Win32 error " + code + ": " + detail + ").";
+    }
+
     public static string SendBytesToPrinter(string printerName, byte[] bytes, string docName)
     {
         IntPtr hPrinter = IntPtr.Zero;
         if (!OpenPrinter(printerName, out hPrinter, IntPtr.Zero))
         {
-            return "OpenPrinter failed for '" + printerName + "' (Win32 error " + Marshal.GetLastWin32Error() + ").";
+            return FormatWin32Error("OpenPrinter failed", " for '" + printerName + "'", Marshal.GetLastWin32Error());
         }
 
         try
@@ -163,16 +170,17 @@ public static class SpotPosRawPrinterHelper
                 pDataType = "RAW"
             };
 
-            if (!StartDocPrinter(hPrinter, 1, di))
+            if (StartDocPrinter(hPrinter, 1, di) == 0)
             {
-                return "StartDocPrinter failed (Win32 error " + Marshal.GetLastWin32Error() + ").";
+                int err = Marshal.GetLastWin32Error();
+                return FormatWin32Error("StartDocPrinter failed", " on '" + printerName + "'", err);
             }
 
             try
             {
                 if (!StartPagePrinter(hPrinter))
                 {
-                    return "StartPagePrinter failed (Win32 error " + Marshal.GetLastWin32Error() + ").";
+                    return FormatWin32Error("StartPagePrinter failed", " on '" + printerName + "'", Marshal.GetLastWin32Error());
                 }
 
                 try
@@ -180,7 +188,7 @@ public static class SpotPosRawPrinterHelper
                     int written = 0;
                     if (!WritePrinter(hPrinter, bytes, bytes.Length, out written))
                     {
-                        return "WritePrinter failed (Win32 error " + Marshal.GetLastWin32Error() + ").";
+                        return FormatWin32Error("WritePrinter failed", " on '" + printerName + "'", Marshal.GetLastWin32Error());
                     }
                     if (written != bytes.Length)
                     {
@@ -208,30 +216,42 @@ public static class SpotPosRawPrinterHelper
 '@
 }
 
+Add-Type -AssemblyName System.Drawing -ErrorAction SilentlyContinue
+
 function Resolve-TargetPrinter([string]$preferred) {
-    $printers = @(Get-CimInstance Win32_Printer -ErrorAction SilentlyContinue)
+    $printers = @([System.Drawing.Printing.PrinterSettings]::InstalledPrinters)
     $name = if ($preferred) { $preferred.Trim() } else { '' }
 
     if ($name -ne '' -and $name -ine 'default') {
-        $exact = $printers | Where-Object { $_.Name -ieq $name } | Select-Object -First 1
-        if ($exact) { return [string]$exact.Name }
+        $exact = $printers | Where-Object { $_ -ieq $name } | Select-Object -First 1
+        if ($exact) { return [string]$exact }
 
-        $partial = $printers | Where-Object { $_.Name -like "*$name*" } | Select-Object -First 1
-        if ($partial) { return [string]$partial.Name }
+        $partial = $printers | Where-Object { $_ -like "*$name*" } | Select-Object -First 1
+        if ($partial) { return [string]$partial }
+    }
 
+    try {
+        $defName = (New-Object System.Drawing.Printing.PrinterSettings).PrinterName
+        if ($defName -and ($printers -contains $defName)) {
+            return [string]$defName
+        }
+    } catch {}
+
+    $pos = $printers | Where-Object { $_ -like '*POS*' } | Select-Object -First 1
+    if ($pos) { return [string]$pos }
+
+    if ($name -ne '' -and $name -ine 'default') {
         return $name
     }
-
-    $def = $printers | Where-Object { $_.Default -eq $true } | Select-Object -First 1
-    if (-not $def) {
-        $def = $printers | Where-Object { $_.Name -like '*POS*' } | Select-Object -First 1
-    }
-    if ($def) { return [string]$def.Name }
 
     return ''
 }
 
-$logFile = Join-Path (Split-Path -Parent $ConfigPath) 'agent.log'
+$agentDir = Split-Path -Parent $ConfigPath
+$pidFile = Join-Path $agentDir 'agent.pid'
+try { Set-Content -LiteralPath $pidFile -Value ([string]$PID) -Encoding ASCII } catch {}
+
+$logFile = Join-Path $agentDir 'agent.log'
 function Write-AgentLog([string]$message) {
     $line = "[$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')] $message"
     try {
@@ -259,7 +279,7 @@ while ($true) {
             $label = if ($job.token_number) { $job.token_number } else { $job.order_number }
             $preferred = if ($configuredPrinter.Trim() -ne '') { $configuredPrinter.Trim() } elseif ($job.printer_name) { [string]$job.printer_name } else { '' }
             $targetPrinter = Resolve-TargetPrinter $preferred
-            $ackUri = if ($job.id) { "$baseUrl/api/v1/stall-print/jobs/$($job.id)/ack" } else { [string]$job.ack_url }
+            $ackUri = if ($job.ack_url) { [string]$job.ack_url } elseif ($job.id) { "$baseUrl/api/v1/stall-print/jobs/$($job.id)/ack" } else { '' }
 
             try {
                 if ($targetPrinter -eq '') {
@@ -272,6 +292,23 @@ while ($true) {
                 }
 
                 $err = [SpotPosRawPrinterHelper]::SendBytesToPrinter($targetPrinter, $bytes, "SpotPOS-$label")
+                if ($null -ne $err -and $err -ne '' -and ($err -match '1905|1801')) {
+                    $allPrinters = @([System.Drawing.Printing.PrinterSettings]::InstalledPrinters)
+                    $candidates = @()
+                    $candidates += $allPrinters | Where-Object { $_ -ne $targetPrinter -and $_ -like '*POS*' }
+                    try {
+                        $defAlt = (New-Object System.Drawing.Printing.PrinterSettings).PrinterName
+                        if ($defAlt -and $defAlt -ne $targetPrinter) { $candidates += $defAlt }
+                    } catch {}
+                    foreach ($alt in ($candidates | Select-Object -Unique)) {
+                        $altErr = [SpotPosRawPrinterHelper]::SendBytesToPrinter([string]$alt, $bytes, "SpotPOS-$label")
+                        if ($null -eq $altErr -or $altErr -eq '') {
+                            $targetPrinter = [string]$alt
+                            $err = $null
+                            break
+                        }
+                    }
+                }
                 if ($null -ne $err -and $err -ne '') {
                     throw $err
                 }
@@ -316,7 +353,7 @@ VBS);
 
     private function buildUninstallBatchScript(string $safeCode): string
     {
-        $stopPs = "Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" -ErrorAction SilentlyContinue | Where-Object { \$_.CommandLine -like '*SpotPOS\\PrintAgent\\{$safeCode}*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }";
+        $stopPs = "\$p = Join-Path \$env:LocalAppData 'SpotPOS\\PrintAgent\\{$safeCode}\\agent.pid'; if (Test-Path -LiteralPath \$p) { \$id = (Get-Content -LiteralPath \$p -ErrorAction SilentlyContinue | Select-Object -First 1); if (\$id -match '^\\d+\$') { Stop-Process -Id ([int]\$id) -Force -ErrorAction SilentlyContinue } }";
         $encodedStop = base64_encode(mb_convert_encoding($stopPs, 'UTF-16LE', 'UTF-8'));
 
         return $this->toCrLf(<<<BAT
@@ -354,11 +391,17 @@ BAT);
         );
 
         $setupB64 = base64_encode($setupPs1);
+        $payloadLines = array_map(
+            static fn (string $chunk): string => '::' . $chunk,
+            str_split($setupB64, 100)
+        );
+        $payloadBlock = implode("\n", $payloadLines);
 
         return $this->toCrLf(<<<BAT
 @echo off
 setlocal
 title SpotPOS Print Connector Setup ({$safeCode})
+set "SPOTPOS_BAT_FILE=%~f0"
 echo.
 echo ============================================================
 echo   SpotPOS Print Connector - Automatic Setup
@@ -369,7 +412,7 @@ echo.
 echo Installing and connecting to SpotPOS... Please wait.
 echo.
 
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "\$code = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{$setupB64}')); & ([ScriptBlock]::Create(\$code))"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "try { \$lines = [System.IO.File]::ReadAllLines(\$env:SPOTPOS_BAT_FILE); \$i = [Array]::IndexOf(\$lines, '::SPOTPOS_PAYLOAD_BEGIN') + 1; \$j = [Array]::IndexOf(\$lines, '::SPOTPOS_PAYLOAD_END') - 1; if (\$i -le 0 -or \$j -lt \$i) { throw 'Installer payload markers missing.' }; \$b64 = ((\$lines[\$i..\$j] | ForEach-Object { if (\$_.StartsWith('::')) { \$_.Substring(2) } else { \$_ } }) -join '').Trim(); \$code = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(\$b64)); & ([ScriptBlock]::Create(\$code)) } catch { Write-Host ('[ERROR] ' + \$_.Exception.Message) -ForegroundColor Red; exit 1 }"
 if errorlevel 1 (
     echo.
     echo [ERROR] Setup encountered a problem. Please check the message above.
@@ -379,6 +422,11 @@ if errorlevel 1 (
 
 echo.
 pause
+exit /b 0
+
+::SPOTPOS_PAYLOAD_BEGIN
+{$payloadBlock}
+::SPOTPOS_PAYLOAD_END
 BAT);
     }
 
@@ -401,10 +449,16 @@ BAT);
 \$installDir = Join-Path \$env:LocalAppData 'SpotPOS\\PrintAgent\\{$safeCode}'
 New-Item -ItemType Directory -Path \$installDir -Force | Out-Null
 
-# Stop any previously running agent for this event
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { \$_.CommandLine -like '*SpotPOS\\PrintAgent\\{$safeCode}*' } |
-    ForEach-Object { Stop-Process -Id \$_.ProcessId -Force -ErrorAction SilentlyContinue }
+# Stop any previously running agent for this event (via PID lockfile)
+\$pidPath = Join-Path \$installDir 'agent.pid'
+if (Test-Path -LiteralPath \$pidPath) {
+    try {
+        \$oldPid = (Get-Content -LiteralPath \$pidPath -ErrorAction SilentlyContinue | Select-Object -First 1).Trim()
+        if (\$oldPid -match '^\d+$') {
+            Stop-Process -Id ([int]\$oldPid) -Force -ErrorAction SilentlyContinue
+        }
+    } catch {}
+}
 
 \$cfgPath = Join-Path \$installDir 'config.json'
 \$psPath = Join-Path \$installDir 'agent.ps1'
@@ -416,16 +470,17 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" -ErrorAction Silen
 [System.IO.File]::WriteAllBytes(\$vbsPath, [Convert]::FromBase64String('{$vbsB64}'))
 [System.IO.File]::WriteAllBytes(\$uninstallPath, [Convert]::FromBase64String('{$uninstallB64}'))
 
-# Check installed Windows printers
-\$printers = @(Get-CimInstance Win32_Printer -ErrorAction SilentlyContinue)
+# Check installed Windows printers via fast .NET API
+Add-Type -AssemblyName System.Drawing -ErrorAction SilentlyContinue
+\$printers = @([System.Drawing.Printing.PrinterSettings]::InstalledPrinters)
 \$preferred = '{$escapedPrinter}'.Trim()
-\$matched = \$printers | Where-Object { \$_.Name -ieq \$preferred -or \$_.Name -like "*\$preferred*" } | Select-Object -First 1
+\$matched = \$printers | Where-Object { \$_ -ieq \$preferred -or \$_ -like "*\$preferred*" } | Select-Object -First 1
 if (\$matched) {
-    Write-Host "[OK] Found Windows printer: \$(\$matched.Name)" -ForegroundColor Green
+    Write-Host "[OK] Found Windows printer: \$matched" -ForegroundColor Green
 } else {
     Write-Host "[WARN] Printer '\$preferred' was not found on this PC yet." -ForegroundColor Yellow
     if (\$printers.Count -gt 0) {
-        Write-Host ("     Installed printers: " + ((\$printers | ForEach-Object { \$_.Name }) -join ', ')) -ForegroundColor Gray
+        Write-Host ("     Installed printers: " + (\$printers -join ', ')) -ForegroundColor Gray
     }
     Write-Host "     If your printer has a different name, rename it to '\$preferred' in Windows Printers or update it in SpotPOS Event settings." -ForegroundColor Gray
 }
@@ -453,7 +508,7 @@ foreach (\$linkPath in @(
 \$cfg = Get-Content -LiteralPath \$cfgPath -Raw -Encoding UTF8 | ConvertFrom-Json
 \$testUri = (\$cfg.server_url.TrimEnd('/')) + '/api/v1/stall-print/queue?event=' + [uri]::EscapeDataString(\$cfg.event_code)
 try {
-    \$null = Invoke-RestMethod -Uri \$testUri -Method GET -Headers @{ 'Accept' = 'application/json'; 'X-Stall-Print-Key' = \$cfg.agent_key } -TimeoutSec 10
+    \$null = Invoke-RestMethod -Uri \$testUri -Method GET -Headers @{ 'Accept' = 'application/json'; 'X-Stall-Print-Key' = \$cfg.agent_key } -TimeoutSec 5
     Write-Host "[OK] Connected to SpotPOS server: \$(\$cfg.server_url)" -ForegroundColor Green
 } catch {
     Write-Host "[WARN] Could not reach SpotPOS server right now: \$(\$_.Exception.Message)" -ForegroundColor Yellow

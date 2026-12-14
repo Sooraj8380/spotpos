@@ -126,10 +126,10 @@
                         $selectedDriver = old('printer_driver', $settings['printer_driver'] ?? 'auto');
                         $selectedPaper = (string) old('printer_paper_width', $settings['printer_paper_width'] ?? '80');
                         $driverOptions = [
-                            'auto' => 'Smart Auto-Print (Local Windows USB / Live Browser & Optional USB Agent)',
-                            'stall_browser' => 'Browser Auto-Print (Zero Setup, Uses Chrome Tab)',
-                            'windows_usb' => 'Windows USB / Raw ESC/POS (Local Direct or Live Connector)',
+                            'auto' => 'Smart Auto-Print (Local USB / Live Silent Print Connector)',
+                            'windows_usb' => 'Windows USB / Raw ESC/POS (Direct Silent Print)',
                             'network' => 'Direct Network Thermal Printer (IP:9100)',
+                            'stall_browser' => 'Browser Print Dialog (Manual Fallback)',
                             'log' => 'Log Only (Testing / Dry Run)',
                         ];
                     @endphp
@@ -146,7 +146,7 @@
                                     </option>
                                 @endforeach
                             </select>
-                            <div class="form-text" style="font-size: 0.72rem;">Smart Auto-Print runs raw ESC/POS locally on Windows and Chrome Auto-Print on Live without downloading connectors.</div>
+                            <div class="form-text" style="font-size: 0.72rem;">Smart Auto-Print runs raw ESC/POS directly on Windows and queues silently for the Windows Print Connector on Live (no browser popup or kiosk mode).</div>
                         </div>
                         <div class="col-md-4">
                             <label class="form-label small fw-medium">Thermal Printer Name</label>
@@ -167,7 +167,7 @@
                         <div class="col-md-7">
                             <label class="form-label small fw-medium mb-1">USB Print Agent Keys <span class="text-secondary fw-normal">(isolated per event)</span></label>
                             <div class="form-control bg-light text-secondary small">
-                                Each event generates its own unique Print Agent Key. Open the event's <strong>Stall Counter</strong> or <strong>Print Logs</strong> setup modal to view the key or download its pre-configured Windows Print Connector.
+                                Each event has its own isolated Print Agent Key and 1-click Windows Silent Print Connector (<code>.zip</code>). Download it from <strong>Edit Event</strong>, <strong>Stall Counter</strong>, or <strong>Print Logs</strong>.
                             </div>
                         </div>
                     </div>

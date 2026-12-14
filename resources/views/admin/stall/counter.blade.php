@@ -72,18 +72,18 @@
     <div class="saas-card mb-2">
         <div class="saas-card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge-soft {{ $agentOnline ? 'badge-soft-success' : (($isBrowserAutoPrint || $isDirectPrinter) ? 'badge-soft-success' : ($isWindowsFallback ? 'badge-soft-warning' : 'badge-soft-secondary')) }}" id="counterPrintStatusBadge">
+                <span class="badge-soft {{ $agentOnline ? 'badge-soft-success' : ($isDirectPrinter ? 'badge-soft-success' : ($isBrowserAutoPrint ? 'badge-soft-info' : ($isWindowsFallback ? 'badge-soft-warning' : 'badge-soft-secondary'))) }}" id="counterPrintStatusBadge">
                     <i class="bi bi-printer-fill me-1"></i>
                     @if ($isWindowsFallback && $agentOnline)
-                        USB Print Connector Online
+                        Silent Print Connector Online
                     @elseif ($isBrowserAutoPrint)
-                        Browser Auto-Print Ready
+                        Browser Print Fallback
                     @elseif ($isDirectPrinter && $effectiveDriver === 'windows_usb')
                         {{ $effectiveAutoPrint ? 'Direct USB Auto-Print (No Browser)' : 'Direct USB Printer (Manual)' }}
                     @elseif ($effectiveDriver === 'network')
                         {{ $effectiveAutoPrint ? 'Direct Network Auto-Print' : 'Direct Network Printer' }}
                     @elseif ($isWindowsFallback)
-                        Auto-Print Paused (Manual Print)
+                        Print Connector Offline
                     @else
                         {{ \App\Models\Event::PRINTER_MODES[$configuredDriver] ?? 'Printer Configured' }}
                     @endif
@@ -93,8 +93,12 @@
                     &bull; {{ $paperMm }}mm Thermal
                     @if ($isDirectPrinter && $effectiveDriver === 'windows_usb')
                         <span class="badge-soft badge-soft-info ms-1">Direct USB ESC/POS</span>
-                    @elseif ($isBrowserAutoPrint)
-                        <span class="badge-soft badge-soft-info ms-1">Zero-Setup Live Print</span>
+                    @elseif ($isWindowsFallback && $agentOnline)
+                        <span class="badge-soft badge-soft-success ms-1">Zero-Popup Silent Print</span>
+                    @elseif ($isWindowsFallback)
+                        <a href="{{ $connectorDownloadUrl }}" class="badge-soft badge-soft-primary text-decoration-none ms-1">
+                            <i class="bi bi-download me-1"></i>Get Silent Connector
+                        </a>
                     @endif
                 </span>
                 <span class="badge-soft badge-soft-warning d-none" id="counterPendingPrintsBadge">0 Pending</span>
@@ -104,12 +108,15 @@
                 @if ($isBrowserAutoPrint)
                     <div class="form-check form-switch mb-0 me-1">
                         <input class="form-check-input" type="checkbox" id="counterAutoPrintToggle" checked>
-                        <label class="form-check-label small fw-medium" for="counterAutoPrintToggle">Auto-Print Active</label>
+                        <label class="form-check-label small fw-medium" for="counterAutoPrintToggle">Browser Fallback Active</label>
                     </div>
-                    <button type="button" class="btn btn-sm btn-outline-success" id="pollPrintQueueBtn">
-                        <i class="bi bi-printer me-1"></i> Check Queue
-                    </button>
                 @endif
+                <form method="POST" action="{{ route('admin.stall.print-test', ['event_id' => $currentEvent->id]) }}" class="d-inline">
+                    @csrf
+                    <button type="submit" class="btn btn-sm btn-outline-success">
+                        <i class="bi bi-printer me-1"></i> Test Print
+                    </button>
+                </form>
                 @if ($isStallHandler)
                     <a href="{{ route('admin.stall.logs') }}" class="btn btn-sm btn-outline-primary">
                         <i class="bi bi-journal-text me-1"></i> Print Logs
@@ -444,7 +451,7 @@
 
 @if ($currentEvent)
 @php
-    $liveServerUrl = rtrim(request()->getSchemeAndHttpHost() . request()->getBaseUrl(), '/');
+    $liveServerUrl = rtrim(url('/'), '/');
     $agentPrinterArg = trim((string) ($printerConfig['printer_name'] ?? $currentEvent->printer_name ?? ''));
     $agentLaunchCmd = 'scripts\\launch-stall-print-agent.bat "' . $liveServerUrl . '" "' . $currentEvent->code . '" "' . ($stallPrintAgentKey ?? '') . '"'
         . ($agentPrinterArg !== '' ? ' "' . $agentPrinterArg . '"' : '');
@@ -462,51 +469,52 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body small">
-                @if ($isWindowsFallback || $isBrowserAutoPrint)
-                    <div class="alert alert-success bg-success-subtle border-0 mb-3">
-                        <div class="fw-bold text-success-emphasis mb-1">
-                            <i class="bi bi-check-circle-fill me-1"></i> Live Browser Auto-Print is Active (No Downloads Needed)
+                @if ($isWindowsFallback)
+                    <div class="alert alert-primary bg-primary-subtle border-0 mb-3">
+                        <div class="fw-bold text-primary-emphasis mb-1">
+                            <i class="bi bi-lightning-charge-fill me-1"></i> Automatic Zero-Popup Direct Printing (No Browser Dialog, No Kiosk Mode)
                         </div>
                         <div class="text-secondary" style="font-size: 0.78rem;">
-                            Keep any SpotPOS page open in Chrome/Edge on the stall PC. New paid orders print automatically to your Windows default printer (<strong>{{ $displayPrinterName }}</strong>).
+                            New paid orders print automatically to <strong>{{ $displayPrinterName }}</strong> in ~1 second without any Windows print menu or clicking Print.
                         </div>
                     </div>
 
-                    <div class="fw-semibold text-dark mb-1">For 100% Silent Printing (Zero Popup Dialog):</div>
-                    <ol class="ps-3 mb-3 d-flex flex-column gap-1">
-                        <li>Set <strong>{{ $displayPrinterName }}</strong> as the <strong>Default Printer</strong> in Windows Settings &rarr; Printers &amp; Scanners.</li>
-                        <li>Launch Chrome using the <code>--kiosk-printing</code> flag (or run <code>scripts\launch-stall-kiosk-chrome.bat</code>):
-                            <div class="bg-dark text-light rounded p-2 mt-1 font-monospace" style="font-size: 0.72rem; word-break: break-all;">"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing "{{ url('/admin/stall/counter') }}"</div>
-                        </li>
-                    </ol>
-
-                    @if ($isWindowsFallback)
-                        <details class="mb-3">
-                            <summary class="text-secondary fw-medium" style="cursor: pointer; font-size: 0.78rem;">
-                                Optional: Headless Windows USB Print Connector (.zip) — prints even when Chrome is closed
-                            </summary>
-                            <div class="mt-2 border rounded p-3 bg-light">
-                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                                    <div>
-                                        <div class="fw-bold text-dark">1-Click Windows Print Connector</div>
-                                        <div class="text-secondary" style="font-size: 0.76rem;">
-                                            Pre-configured for <strong>{{ $currentEvent->name }}</strong> &rarr; <strong>{{ $displayPrinterName }}</strong>.
-                                        </div>
-                                    </div>
-                                    <a href="{{ $connectorDownloadUrl }}" class="btn btn-sm btn-primary" id="counterDownloadConnectorBtn">
-                                        <i class="bi bi-download me-1"></i> Download Print Connector (.zip)
-                                    </a>
-                                </div>
-                                <ol class="ps-3 mb-2 d-flex flex-column gap-1" style="font-size: 0.76rem;">
-                                    <li>Download on the Windows PC connected to <strong>{{ $displayPrinterName }}</strong>.</li>
-                                    <li>Open the ZIP and double-click <code>Install-and-Start-Printer.bat</code> once.</li>
-                                </ol>
-                                <div class="text-secondary" style="font-size: 0.72rem;">
-                                    Server URL: <code>{{ $liveServerUrl }}</code> &bull; Event Code: <code>{{ $currentEvent->code }}</code> &bull; Agent Key: <code>{{ $stallPrintAgentKey }}</code>
+                    <div class="border rounded p-3 bg-light mb-3">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div>
+                                <div class="fw-bold text-dark">1-Click Windows Silent Print Connector</div>
+                                <div class="text-secondary" style="font-size: 0.76rem;">
+                                    Pre-configured for <strong>{{ $currentEvent->name }}</strong> &rarr; <strong>{{ $displayPrinterName }}</strong>.
                                 </div>
                             </div>
-                        </details>
-                    @endif
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <a href="{{ $connectorDownloadUrl }}" class="btn btn-sm btn-primary" id="counterDownloadConnectorBtn">
+                                    <i class="bi bi-download me-1"></i> Download Print Connector (.zip)
+                                </a>
+                                <form method="POST" action="{{ route('admin.stall.print-test', ['event_id' => $currentEvent->id]) }}" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-success">
+                                        <i class="bi bi-printer me-1"></i> Send Test Print
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                        <ol class="ps-3 mb-2 d-flex flex-column gap-1" style="font-size: 0.78rem;">
+                            <li>Download the ZIP on the Windows PC connected to <strong>{{ $displayPrinterName }}</strong>.</li>
+                            <li>Extract and double-click <code>Install-and-Start-Printer.bat</code> <strong>once</strong>.</li>
+                            <li>It runs silently in the background, auto-starts with Windows, and prints even if Chrome is closed.</li>
+                        </ol>
+                        <div class="text-secondary" style="font-size: 0.72rem;">
+                            Server URL: <code>{{ $liveServerUrl }}</code> &bull; Event Code: <code>{{ $currentEvent->code }}</code> &bull; Agent Key: <code>{{ $stallPrintAgentKey }}</code>
+                        </div>
+                    </div>
+                @elseif ($isBrowserAutoPrint)
+                    <div class="alert alert-warning border-0 mb-3">
+                        <div class="fw-bold mb-1">Browser Print Fallback is Active</div>
+                        <div style="font-size: 0.78rem;">
+                            Switch this event's Print Mode to <strong>Smart Auto-Print</strong> and run the 1-Click Silent Print Connector for automatic zero-popup printing.
+                        </div>
+                    </div>
                 @else
                     <p class="text-secondary mb-2">
                         Automatic token printing for <strong>{{ $currentEvent->name }}</strong>:
@@ -695,16 +703,16 @@ document.addEventListener('DOMContentLoaded', function () {
             const timeText = job.printed_at || job.created_at || '';
             const actionButtons = [];
 
-            if (job.receipt_url) {
+            if (eventConfig.auto_print && job.receipt_url) {
                 actionButtons.push(`
-                    <button type="button" class="btn btn-sm btn-outline-primary js-job-print-now" data-receipt-url="${esc(job.receipt_url)}" data-ack-url="${esc(job.ack_url)}" data-token-label="${esc(tokenLabel)}" title="Print Now on This PC">
+                    <button type="button" class="btn btn-sm btn-outline-primary js-job-print-now" data-receipt-url="${esc(job.receipt_url)}" data-ack-url="${esc(job.ack_url)}" data-token-label="${esc(tokenLabel)}" title="Print via Browser Dialog">
                         <i class="bi bi-printer"></i>
                     </button>
                 `);
             }
-            if (job.status === 'failed' || job.status === 'printing') {
+            if (job.status === 'failed' || job.status === 'printing' || (!eventConfig.auto_print && job.status === 'pending')) {
                 actionButtons.push(`
-                    <button type="button" class="btn btn-sm btn-outline-secondary js-job-retry" data-retry-url="${esc(job.retry_url)}" title="Re-queue for Auto-Print">
+                    <button type="button" class="btn btn-sm btn-outline-secondary js-job-retry" data-retry-url="${esc(job.retry_url)}" title="Re-queue for Silent Print">
                         <i class="bi bi-arrow-repeat"></i>
                     </button>
                 `);
@@ -745,14 +753,17 @@ document.addEventListener('DOMContentLoaded', function () {
             if (data.printer_diagnostics && printStatusBadge) {
                 if (data.printer_diagnostics.agent_online) {
                     printStatusBadge.className = 'badge-soft badge-soft-success';
-                    printStatusBadge.innerHTML = '<i class="bi bi-printer-fill me-1"></i> USB Print Connector Online';
+                    printStatusBadge.innerHTML = '<i class="bi bi-printer-fill me-1"></i> Silent Print Connector Online';
                 } else if (data.printer_diagnostics.browser_auto_print) {
                     const state = window.SpotPosAutoPrinter?.getState?.();
                     if (!state || !state.isProcessing) {
                         const enabled = window.SpotPosAutoPrinter?.isEnabled?.(eventConfig.event_id) ?? true;
-                        printStatusBadge.className = 'badge-soft ' + (enabled ? 'badge-soft-success' : 'badge-soft-secondary');
-                        printStatusBadge.innerHTML = '<i class="bi bi-printer-fill me-1"></i> ' + (enabled ? 'Browser Auto-Print Ready' : 'Auto-Print Paused');
+                        printStatusBadge.className = 'badge-soft ' + (enabled ? 'badge-soft-info' : 'badge-soft-secondary');
+                        printStatusBadge.innerHTML = '<i class="bi bi-printer-fill me-1"></i> ' + (enabled ? 'Browser Print Fallback' : 'Auto-Print Paused');
                     }
+                } else if (data.printer_diagnostics.uses_windows_agent) {
+                    printStatusBadge.className = 'badge-soft badge-soft-warning';
+                    printStatusBadge.innerHTML = '<i class="bi bi-printer-fill me-1"></i> Print Connector Offline';
                 }
             }
         } catch (e) {

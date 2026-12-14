@@ -172,7 +172,7 @@
                                     <div class="invalid-feedback d-block">{{ $message }}</div>
                                 @enderror
                                 <div class="form-text" style="font-size: 0.7rem;">
-                                    <strong>Smart Auto-Print</strong> prints directly to USB on local Windows, and automatically uses Chrome Auto-Print on Live (no connector download needed).
+                                    <strong>Smart Auto-Print</strong> prints silently via local USB on Windows, and automatically queues for the <strong>Silent Print Connector</strong> on Live (zero browser popups, no kiosk mode).
                                 </div>
                             </div>
 
@@ -245,6 +245,52 @@
                                     </label>
                                 </div>
                             </div>
+
+                            @if ($event->exists)
+                                @php
+                                    $eventConnectorUrl = route('admin.stall.print-agent.download', ['event_id' => $event->id]);
+                                    $eventTestPrintUrl = route('admin.stall.print-test', ['event_id' => $event->id]);
+                                    $eventConnectorOnline = (bool) ($usbAgentOnline ?? false);
+                                    $eventIsDirectWin = (bool) ($directWindowsSupported ?? false);
+                                    $eventResolvedPrinter = ($printerConfig['printer_name'] ?? '') !== '' ? $printerConfig['printer_name'] : ($event->printer_name ?: 'POS-80C');
+                                @endphp
+                                <div class="col-12 mt-2">
+                                    <div class="border rounded p-2 bg-light">
+                                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                            <div>
+                                                <div class="fw-semibold text-dark small">
+                                                    <i class="bi bi-usb-symbol text-primary me-1"></i> Live Silent Print Connector
+                                                    @if ($eventIsDirectWin)
+                                                        <span class="badge-soft badge-soft-success ms-1">Direct Local Windows</span>
+                                                    @elseif ($eventConnectorOnline)
+                                                        <span class="badge-soft badge-soft-success ms-1">Connector Online</span>
+                                                    @else
+                                                        <span class="badge-soft badge-soft-warning ms-1">Connector Offline</span>
+                                                    @endif
+                                                </div>
+                                                <div class="text-secondary" style="font-size: 0.72rem;">
+                                                    @if ($eventIsDirectWin)
+                                                        Local Windows host prints directly to <strong>{{ $eventResolvedPrinter }}</strong> without extra software.
+                                                    @else
+                                                        Run <code>Install-and-Start-Printer.bat</code> once on the stall Windows PC for automatic zero-popup printing to <strong>{{ $eventResolvedPrinter }}</strong>.
+                                                    @endif
+                                                </div>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-1 flex-wrap">
+                                                @if (! $eventIsDirectWin)
+                                                    <a href="{{ $eventConnectorUrl }}" class="btn btn-xs btn-primary py-1 px-2" style="font-size: 0.74rem;">
+                                                        <i class="bi bi-download me-1"></i> Connector (.zip)
+                                                    </a>
+                                                @endif
+                                                <button type="button" class="btn btn-xs btn-outline-success py-1 px-2 js-event-test-print" data-test-url="{{ $eventTestPrintUrl }}" style="font-size: 0.74rem;">
+                                                    <i class="bi bi-printer me-1"></i> Test Print
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="small mt-1 d-none" id="eventTestPrintResult"></div>
+                                    </div>
+                                </div>
+                            @endif
                         </div>
                     </div>
                 </div>
@@ -650,6 +696,36 @@ document.addEventListener('DOMContentLoaded', function () {
         };
         printerModeSelect.addEventListener('change', syncPrinterIpVisibility);
         syncPrinterIpVisibility();
+    }
+
+    const testPrintBtn = document.querySelector('.js-event-test-print');
+    const testPrintResult = document.getElementById('eventTestPrintResult');
+    if (testPrintBtn && testPrintResult) {
+        testPrintBtn.addEventListener('click', async function () {
+            const url = testPrintBtn.getAttribute('data-test-url');
+            const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+            if (!url) return;
+            testPrintBtn.disabled = true;
+            testPrintResult.className = 'small mt-1 text-secondary';
+            testPrintResult.textContent = 'Sending test print...';
+            try {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                    },
+                });
+                const data = await res.json().catch(() => ({}));
+                testPrintResult.className = 'small mt-1 fw-medium ' + (res.ok ? 'text-success' : 'text-danger');
+                testPrintResult.textContent = data.message || (res.ok ? 'Test print queued.' : 'Test print failed.');
+            } catch (e) {
+                testPrintResult.className = 'small mt-1 fw-medium text-danger';
+                testPrintResult.textContent = 'Unable to reach server for test print.';
+            } finally {
+                testPrintBtn.disabled = false;
+            }
+        });
     }
 });
 </script>

@@ -20,4 +20,5 @@ Route::prefix('v1')->group(function (): void {
 
     Route::get('/stall-print/queue', [StallPrintAgentController::class, 'queue']);
     Route::post('/stall-print/jobs/{printerJob}/ack', [StallPrintAgentController::class, 'ack']);
+    Route::post('/stall-print/test-ack', [StallPrintAgentController::class, 'testAck']);
 });

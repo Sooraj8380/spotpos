@@ -11,6 +11,7 @@ use App\Models\Product;
 use App\Models\Token;
 use App\Services\AnalyticsService;
 use App\Services\EventQrCodeService;
+use App\Services\ThermalPrinterService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -23,7 +24,8 @@ class EventController extends Controller
 {
     public function __construct(
         private readonly EventQrCodeService $qrCodeService,
-        private readonly AnalyticsService $analytics
+        private readonly AnalyticsService $analytics,
+        private readonly ThermalPrinterService $printerService
     ) {
     }
 
@@ -177,11 +179,17 @@ class EventController extends Controller
             ->orderBy('name')
             ->get();
 
+        $printerConfig = $this->printerService->resolvePrinterConfigForEvent($event);
+
         return view('admin.events.edit', [
             'event' => $event,
             'products' => $products,
             'selectedProductIds' => array_keys($attachedMap),
             'productStockStatuses' => $attachedMap,
+            'printerConfig' => $printerConfig,
+            'directWindowsSupported' => $this->printerService->isDirectWindowsSpoolerSupported(),
+            'usbAgentOnline' => $this->printerService->isUsbAgentOnline($event->id),
+            'stallPrintAgentKey' => $event->ensurePrintAgentKey(),
         ]);
     }
 

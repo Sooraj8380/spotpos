@@ -115,7 +115,7 @@ class StallCounterController extends Controller
         $event = Event::query()->findOrFail($eventId);
         $this->authorizeResourceEvent($event->id);
 
-        $serverUrl = rtrim($request->getSchemeAndHttpHost() . $request->getBaseUrl(), '/');
+        $serverUrl = rtrim(url('/'), '/');
         $config = $this->printerService->resolvePrinterConfigForEvent($event);
         $package = $this->printConnector->buildConnectorZip($event, $serverUrl, $config['printer_name'] ?? null);
 
@@ -124,6 +124,37 @@ class StallCounterController extends Controller
             'Content-Disposition' => 'attachment; filename="' . $package['filename'] . '"',
             'Cache-Control' => 'no-store, no-cache, must-revalidate',
         ]);
+    }
+
+    public function sendTestPrint(Request $request): JsonResponse|RedirectResponse
+    {
+        $eventId = $this->resolveScopedEventId($request, true);
+        if (! $eventId) {
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => 'No active stall event selected.'], 404);
+            }
+
+            return back()->with('error', 'No active stall event selected.');
+        }
+
+        $event = Event::query()->findOrFail($eventId);
+        $this->authorizeResourceEvent($event->id);
+
+        try {
+            $result = $this->printerService->dispatchTestPrint($event);
+
+            if ($request->expectsJson()) {
+                return response()->json($result);
+            }
+
+            return back()->with('success', $result['message']);
+        } catch (\Throwable $e) {
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+            }
+
+            return back()->with('warning', 'Test print failed: ' . $e->getMessage());
+        }
     }
 
     public function products(Request $request): View|RedirectResponse
@@ -309,7 +340,7 @@ class StallCounterController extends Controller
                 'printed_at' => $job->printed_at?->format('h:i:s A'),
                 'updated_at' => $job->updated_at?->format('h:i:s A'),
                 'receipt_url' => $job->token_id
-                    ? route('admin.tokens.receipt', ['token' => $job->token_id, 'autoprint' => 1, 'reprint' => $job->job_type === PrinterJob::TYPE_REPRINT_TOKEN ? 1 : 0])
+                    ? route('admin.tokens.receipt', ['token' => $job->token_id, 'reprint' => $job->job_type === PrinterJob::TYPE_REPRINT_TOKEN ? 1 : 0])
                     : ($job->order_id ? route('admin.orders.receipt.preview', $job->order_id) : null),
                 'ack_url' => route('admin.stall.print-jobs.ack', $job),
                 'retry_url' => route('admin.stall.print-jobs.retry', $job),
@@ -651,12 +682,12 @@ class StallCounterController extends Controller
         } elseif ($supportsUsbAgent && $agentOnline) {
             if ($failedCount > 0 && $latestFailed?->error_message) {
                 $level = 'danger';
-                $reason = 'USB Print Agent is online, but printing failed on ' . $printerName . ': ' . $latestFailed->error_message;
+                $reason = 'Silent Print Connector is online, but printing failed on ' . $printerName . ': ' . $latestFailed->error_message;
             } elseif ($pendingCount > 0) {
                 $level = 'warning';
-                $reason = 'USB Print Agent is online — ' . $pendingCount . ' job(s) waiting for ' . $printerName . ' response.';
+                $reason = 'Silent Print Connector is online — ' . $pendingCount . ' job(s) waiting for ' . $printerName . ' response.';
             } else {
-                $reason = 'Connected to Windows USB Print Agent (' . $printerName . ', last checked ' . $seenAt->diffForHumans() . ').';
+                $reason = 'Silent Print Connector online (' . $printerName . ', last checked ' . $seenAt->diffForHumans() . ') — zero-popup auto-print ready.';
             }
         } elseif ($failedCount > 0 && $latestFailed?->error_message) {
             $level = 'danger';
@@ -664,14 +695,14 @@ class StallCounterController extends Controller
         } elseif ($browserAutoPrint) {
             if ($pendingCount > 0) {
                 $level = 'warning';
-                $reason = 'Live Browser Auto-Print active for ' . $printerName . ' — ' . $pendingCount . ' job(s) queued for your open SpotPOS Chrome tab.';
+                $reason = 'Browser Print Fallback active for ' . $printerName . ' — ' . $pendingCount . ' job(s) queued.';
             } else {
-                $reason = 'Live Browser Auto-Print active for ' . $printerName . ' — keep SpotPOS open in Chrome (use --kiosk-printing for silent zero-popup prints).';
+                $reason = 'Browser Print Fallback active for ' . $printerName . '. Switch Print Mode to Smart Auto-Print with the Silent Print Connector for zero-popup printing.';
             }
         } elseif ($supportsUsbAgent && ! $agentOnline) {
             $level = ($pendingCount > 0 || $failedCount > 0) ? 'danger' : 'warning';
             $lastSeenHint = $seenAt ? ('Last seen ' . $seenAt->diffForHumans() . '.') : 'Not connected yet.';
-            $reason = 'Windows Print Connector is offline (' . $lastSeenHint . ')';
+            $reason = 'Silent Windows Print Connector is offline (' . $lastSeenHint . ') — open Printer Setup to download and run Install-and-Start-Printer.bat once on the stall PC.';
         } else {
             $reason = 'Direct Windows spooler active on local host (' . $printerName . ').';
         }
@@ -722,7 +753,7 @@ class StallCounterController extends Controller
         // Pending status
         if ($job->dispatch_mode === PrinterJob::DISPATCH_SPOT_PULL) {
             if ($diagnostics && ! empty($diagnostics['browser_auto_print'])) {
-                return 'Queued for Browser Auto-Print — prints automatically in your open SpotPOS Chrome tab.';
+                return 'Queued for Browser Print Fallback — switch to Smart Auto-Print + Silent Print Connector for zero-popup printing.';
             }
 
             if ($diagnostics && ! empty($diagnostics['uses_windows_agent']) && empty($diagnostics['agent_online'])) {
@@ -730,10 +761,10 @@ class StallCounterController extends Controller
                     ? 'last seen ' . $diagnostics['agent_last_seen']
                     : 'never connected';
 
-                return 'Not printed: Windows Print Connector is offline (' . $seenNote . '). Open SpotPOS in Chrome for Browser Auto-Print or run the Print Connector.';
+                return 'Waiting for Silent Print Connector (' . $seenNote . '). Run Install-and-Start-Printer.bat once on the stall PC to auto-print silently.';
             }
 
-            return 'Queued for ' . ($job->printer_name ?: 'POS-80C') . ' — waiting for next poll.';
+            return 'Queued for ' . ($job->printer_name ?: 'POS-80C') . ' — Silent Print Connector will print automatically within ~1s.';
         }
 
         return 'Queued on server for ' . ($job->printer_name ?: 'POS-80C') . '.';
