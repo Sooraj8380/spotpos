@@ -74,9 +74,13 @@
                         </td>
                         <td>
                             @if ($token->event)
-                                <a href="{{ route('admin.events.orders', $token->event) }}" class="fw-medium text-decoration-none small">
-                                    {{ $token->event->name }}
-                                </a>
+                                @if (auth()->user()?->isSuperAdmin())
+                                    <a href="{{ route('admin.events.orders', $token->event) }}" class="fw-medium text-decoration-none small">
+                                        {{ $token->event->name }}
+                                    </a>
+                                @else
+                                    <div class="fw-medium small text-primary">{{ $token->event->name }}</div>
+                                @endif
                                 <div class="text-secondary" style="font-size: 0.72rem;">{{ $token->event->code }}</div>
                             @else
                                 <span class="badge-soft badge-soft-secondary">General</span>
