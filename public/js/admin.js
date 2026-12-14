@@ -179,7 +179,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         <tr>
                             <td class="item-name">${escapeHtml(item.name)}</td>
                             <td class="qty-col">x${escapeHtml(item.qty)}</td>
-                            <td class="price-col">${escapeHtml(item.line_total ?? '0.00')}</td>
+                            <td class="price-col">${escapeHtml(item.line_subtotal ?? item.line_total ?? '0.00')}</td>
                         </tr>
                     `;
                 }).join('')
@@ -257,6 +257,14 @@ document.addEventListener('DOMContentLoaded', function () {
                             <td class="right">${escapeHtml(totalItems)}</td>
                         </tr>
                         <tr>
+                            <td>Subtotal:</td>
+                            <td class="right">${escapeHtml(order.subtotal || '0.00')}</td>
+                        </tr>
+                        <tr>
+                            <td>GST:</td>
+                            <td class="right">${escapeHtml(order.gst_amount || '0.00')}</td>
+                        </tr>
+                        <tr>
                             <td class="bold">Total Paid:</td>
                             <td class="right bold">${currency}${escapeHtml(order.total_amount || '0.00')}</td>
                         </tr>
@@ -265,7 +273,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     ${notesHtml}
 
                     <div class="divider"></div>
-                    <div class="footer-msg">Please collect your order at counter.</div>
+                    <div class="footer-msg">Please collect your order at the counter as per your token number.</div>
                     <div class="footer-thanks">Thank you for your order!</div>
                 </div>
             `;

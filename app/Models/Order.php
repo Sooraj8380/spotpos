@@ -106,6 +106,14 @@ class Order extends Model
     }
 
     /**
+     * Pre-GST subtotal after product discounts so Subtotal + GST equals total_amount.
+     */
+    public function netSubtotal(): float
+    {
+        return round(max(0.0, (float) $this->subtotal - (float) $this->discount_amount), 2);
+    }
+
+    /**
      * Validate whether this order can manually transition to the given order status.
      * Returns null when valid, or a human-readable rejection reason when blocked.
      */

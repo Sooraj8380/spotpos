@@ -305,7 +305,7 @@
                         <tr>
                             <td class="item-name">{{ $item->product_name }}</td>
                             <td class="qty-col">x{{ $item->quantity }}</td>
-                            <td class="price-col">{{ number_format((float) $item->line_total, 2) }}</td>
+                            <td class="price-col">{{ number_format($item->amountWithoutGst(), 2) }}</td>
                         </tr>
                     @endforeach
                 </tbody>
@@ -318,6 +318,14 @@
             <tr>
                 <td>Total Items:</td>
                 <td class="right">{{ $order->total_products }}</td>
+            </tr>
+            <tr>
+                <td>Subtotal:</td>
+                <td class="right">{{ number_format($order->netSubtotal(), 2) }}</td>
+            </tr>
+            <tr>
+                <td>GST:</td>
+                <td class="right">{{ number_format((float) $order->gst_amount, 2) }}</td>
             </tr>
             <tr>
                 <td class="bold">Total Paid:</td>
@@ -337,7 +345,7 @@
         @endif
 
         <div class="divider"></div>
-        <div class="footer-msg">Please collect your order at counter.</div>
+        <div class="footer-msg">Please collect your order at the counter as per your token number.</div>
         <div class="footer-thanks">Thank you for your order!</div>
     </div>
 

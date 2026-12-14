@@ -630,7 +630,7 @@ class ThermalPrinterService
             $cleanName = $this->sanitizeEscPosText($item->product_name);
             $wrapped = explode("\n", wordwrap($cleanName !== '' ? $cleanName : 'Item', $nameCol, "\n", true));
             $qtyLabel = 'x' . $item->quantity;
-            $priceLabel = number_format((float) $item->line_total, 2);
+            $priceLabel = number_format($item->amountWithoutGst(), 2);
 
             foreach ($wrapped as $idx => $part) {
                 if ($idx === 0) {
@@ -643,6 +643,8 @@ class ThermalPrinterService
 
         $lines[] = $divider;
         $lines[] = $this->formatEscPosTotalRow('Total Items:', (string) $order->total_products, $width);
+        $lines[] = $this->formatEscPosTotalRow('Subtotal:', number_format($order->netSubtotal(), 2), $width);
+        $lines[] = $this->formatEscPosTotalRow('GST:', number_format((float) $order->gst_amount, 2), $width);
         $lines[] = $esc . 'E' . "\x01" . $this->formatEscPosTotalRow('Total Paid:', 'INR ' . number_format((float) $order->total_amount, 2), $width) . $esc . 'E' . "\x00";
 
         if (! empty($order->notes)) {
@@ -653,7 +655,7 @@ class ThermalPrinterService
         }
 
         $lines[] = $divider;
-        $lines[] = $esc . 'a' . "\x01" . 'Please collect your order at counter.';
+        $lines[] = $esc . 'a' . "\x01" . wordwrap('Please collect your order at the counter as per your token number.', $width, "\n", true);
         $lines[] = $esc . 'E' . "\x01" . 'Thank you for your order!' . $esc . 'E' . "\x00" . "\n\n\n\n\n\n";
         $lines[] = $gs . 'V' . "\x01"; // Partial cut
 

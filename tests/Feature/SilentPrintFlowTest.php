@@ -290,7 +290,12 @@ class SilentPrintFlowTest extends TestCase
         $this->assertStringContainsString(str_repeat('-', 45), $afterToken);
         $this->assertStringNotContainsString(str_repeat('-', 48), $afterToken);
         $this->assertMatchesRegularExpression('/ITEM\s+QTY\s+PRICE/', $afterToken);
-        $this->assertMatchesRegularExpression('/Filter Coffee\s+x1\s+105\.00/', $afterToken);
+        $this->assertMatchesRegularExpression('/Filter Coffee\s+x1\s+100\.00/', $afterToken);
+        $this->assertMatchesRegularExpression('/Total Items:\s+1/', $afterToken);
+        $this->assertMatchesRegularExpression('/Subtotal:\s+100\.00/', $afterToken);
+        $this->assertMatchesRegularExpression('/GST:\s+5\.00/', $afterToken);
+        $this->assertMatchesRegularExpression('/Total Paid:\s+INR 105\.00/', $afterToken);
+        $this->assertStringContainsString("Please collect your order at the counter as\nper your token number.", $afterToken);
 
         $htmlRes = $this->actingAs($admin)->get(route('admin.tokens.receipt', ['token' => $token, 'reprint' => 1]));
         $htmlRes->assertOk();
@@ -312,10 +317,19 @@ class SilentPrintFlowTest extends TestCase
         $this->assertStringContainsString('TKN-001', $html);
         $this->assertStringContainsString('Bengaluru Coffee Pop-up', $html);
         $this->assertStringContainsString('<th class="price-col">PRICE</th>', $html);
-        $this->assertStringContainsString('<td class="price-col">105.00</td>', $html);
+        $this->assertStringContainsString('<td class="price-col">100.00</td>', $html);
+        $this->assertStringContainsString('<td>Subtotal:</td>', $html);
+        $this->assertStringContainsString('<td class="right">100.00</td>', $html);
+        $this->assertStringContainsString('<td>GST:</td>', $html);
+        $this->assertStringContainsString('<td class="right">5.00</td>', $html);
+        $this->assertStringContainsString('<div class="footer-msg">Please collect your order at the counter as per your token number.</div>', $html);
 
         $showJsonRes = $this->actingAs($admin)->getJson(route('admin.tokens.show', $token));
         $showJsonRes->assertOk()
+            ->assertJsonPath('order.subtotal', '100.00')
+            ->assertJsonPath('order.gst_amount', '5.00')
+            ->assertJsonPath('order.total_amount', '105.00')
+            ->assertJsonPath('order.items.0.line_subtotal', '100.00')
             ->assertJsonPath('order.items.0.line_total', '105.00');
         $this->assertStringStartsWith('data:image/png;base64,', (string) $showJsonRes->json('logo_url'));
 
@@ -325,7 +339,11 @@ class SilentPrintFlowTest extends TestCase
         $this->assertStringContainsString("\x1D\x76\x30\x00\x16\x00", $escPos58);
         $this->assertStringContainsString(str_repeat('-', 30), $escPos58);
         $this->assertStringNotContainsString(str_repeat('-', 32), $escPos58);
-        $this->assertMatchesRegularExpression('/Filter Coffee\s+x1\s+105\.00/', $escPos58);
+        $this->assertMatchesRegularExpression('/Filter Coffee\s+x1\s+100\.00/', $escPos58);
+        $this->assertMatchesRegularExpression('/Subtotal:\s+100\.00/', $escPos58);
+        $this->assertMatchesRegularExpression('/GST:\s+5\.00/', $escPos58);
+        $this->assertMatchesRegularExpression('/Total Paid:\s+INR 105\.00/', $escPos58);
+        $this->assertStringContainsString("Please collect your order at\nthe counter as per your token\nnumber.", $escPos58);
     }
 
     public function test_admin_settings_can_toggle_printing_logo_image_in_token_bill(): void
@@ -431,5 +449,118 @@ class SilentPrintFlowTest extends TestCase
         $this->assertTrue($printerService->shouldPrintTokenLogo());
         $escPosEnabled = $printerService->buildEscPosTokenReceipt($order, $token, false);
         $this->assertStringContainsString("\x1D\x76\x30\x00", $escPosEnabled);
+    }
+
+    public function test_token_receipt_shows_discounted_pre_gst_item_prices_and_subtotal_gst_total_without_discount_row(): void
+    {
+        $admin = User::create([
+            'name' => 'Receipt Admin',
+            'email' => 'discount-receipt-admin@example.com',
+            'password' => bcrypt('Password@123'),
+            'role' => User::ROLE_ADMIN,
+            'is_admin' => true,
+            'is_active' => true,
+        ]);
+
+        $event = Event::create([
+            'code' => 'EVT-DISC01',
+            'token_prefix' => 'TKN',
+            'name' => 'Discount Test Stall',
+            'place' => 'Bengaluru',
+            'address' => 'MG Road',
+            'phone_number' => '9876543210',
+            'qr_payload' => 'https://localhost/shop?event=EVT-DISC01',
+            'is_active' => true,
+            'printer_mode' => Event::PRINTER_MODE_AUTO,
+            'printer_name' => 'POS-80C',
+            'printer_paper_width' => 80,
+            'printer_auto_print' => true,
+        ]);
+
+        // Product 1: 200.00 with 10% discount => 180.00 taxable + 5% GST (9.00) = 189.00
+        // Product 2: 100.00 x 2 with 0% discount => 200.00 taxable + 5% GST (10.00) = 210.00
+        $order = Order::create([
+            'event_id' => $event->id,
+            'order_number' => 'ORD-20261214-0099',
+            'token_number' => 'TKN-099',
+            'customer_name' => 'Discount Customer',
+            'customer_mobile' => '9876543210',
+            'total_products' => 3,
+            'subtotal' => 400.00,
+            'discount_amount' => 20.00,
+            'gst_amount' => 19.00,
+            'total_amount' => 399.00,
+            'payment_status' => Payment::STATUS_SUCCESS,
+            'order_status' => Order::STATUS_PAID,
+            'ordered_at' => now(),
+            'paid_at' => now(),
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_name' => 'Cold Brew',
+            'unit_price' => 200.00,
+            'gst_percentage' => 5.00,
+            'discount_percentage' => 10.00,
+            'quantity' => 1,
+            'discount_amount' => 20.00,
+            'gst_amount' => 9.00,
+            'line_total' => 189.00,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_name' => 'Butter Croissant',
+            'unit_price' => 100.00,
+            'gst_percentage' => 5.00,
+            'discount_percentage' => 0.00,
+            'quantity' => 2,
+            'discount_amount' => 0.00,
+            'gst_amount' => 10.00,
+            'line_total' => 210.00,
+        ]);
+
+        $token = Token::create([
+            'order_id' => $order->id,
+            'event_id' => $event->id,
+            'token_number' => 'TKN-099',
+            'token_scope' => 'event',
+            'token_date' => today(),
+            'sequence_number' => 99,
+            'status' => Token::STATUS_ACTIVE,
+            'issued_at' => now(),
+            'printed_count' => 0,
+        ]);
+
+        /** @var ThermalPrinterService $printerService */
+        $printerService = app(ThermalPrinterService::class);
+        $escPos = $printerService->buildEscPosTokenReceipt($order, $token, false);
+
+        $this->assertMatchesRegularExpression('/Cold Brew\s+x1\s+180\.00/', $escPos);
+        $this->assertMatchesRegularExpression('/Butter Croissant\s+x2\s+200\.00/', $escPos);
+        $this->assertMatchesRegularExpression('/Total Items:\s+3/', $escPos);
+        $this->assertMatchesRegularExpression('/Subtotal:\s+380\.00/', $escPos);
+        $this->assertMatchesRegularExpression('/GST:\s+19\.00/', $escPos);
+        $this->assertMatchesRegularExpression('/Total Paid:\s+INR 399\.00/', $escPos);
+        $this->assertStringNotContainsString('Discount:', $escPos);
+
+        $htmlRes = $this->actingAs($admin)->get(route('admin.tokens.receipt', $token));
+        $htmlRes->assertOk();
+        $html = (string) $htmlRes->getContent();
+        $this->assertStringContainsString('<td class="price-col">180.00</td>', $html);
+        $this->assertStringContainsString('<td class="price-col">200.00</td>', $html);
+        $this->assertStringContainsString('<td class="right">380.00</td>', $html);
+        $this->assertStringContainsString('<td class="right">19.00</td>', $html);
+        $this->assertStringContainsString('399.00', $html);
+        $this->assertStringNotContainsString('Discount:', $html);
+
+        $this->actingAs($admin)->getJson(route('admin.tokens.show', $token))
+            ->assertOk()
+            ->assertJsonPath('order.total_products', 3)
+            ->assertJsonPath('order.subtotal', '380.00')
+            ->assertJsonPath('order.gst_amount', '19.00')
+            ->assertJsonPath('order.total_amount', '399.00')
+            ->assertJsonPath('order.items.0.line_subtotal', '180.00')
+            ->assertJsonPath('order.items.1.line_subtotal', '200.00');
     }
 }

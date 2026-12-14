@@ -42,4 +42,12 @@ class OrderItem extends Model
     {
         return $this->belongsTo(Product::class);
     }
+
+    /**
+     * Line amount excluding GST (after any product discount).
+     */
+    public function amountWithoutGst(): float
+    {
+        return round(max(0.0, (float) $this->line_total - (float) $this->gst_amount), 2);
+    }
 }
