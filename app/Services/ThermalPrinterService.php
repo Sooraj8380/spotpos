@@ -16,6 +16,17 @@ use Throwable;
 
 class ThermalPrinterService
 {
+    private const TOKEN_LOGO_FILENAMES = [
+        'Crocodile_Mascot_Badge_Logo.png',
+        'Crocodile Mascot Badge Logo.png',
+    ];
+
+    /** @var array<string, string> */
+    private static array $escPosLogoCache = [];
+
+    /** @var array<string, string> */
+    private static array $logoDataUriCache = [];
+
     public function __construct(private readonly SettingService $settings)
     {
     }
@@ -574,7 +585,11 @@ class ThermalPrinterService
         $gs = "\x1D";
 
         $lines = [];
-        $lines[] = $esc . '@' . $esc . 'a' . "\x01"; // Initialize printer + Center align
+        $headerInit = $esc . '@' . $esc . 'a' . "\x01"; // Initialize printer + Center align
+        $logoRaster = $this->shouldPrintTokenLogo()
+            ? $this->buildEscPosTokenLogo((int) $config['paper_width'])
+            : '';
+        $lines[] = $logoRaster !== '' ? ($headerInit . $logoRaster) : $headerInit;
         $lines[] = $gs . '!' . "\x11" . $esc . 'E' . "\x01" . strtoupper($shopName) . $esc . 'E' . "\x00" . $gs . '!' . "\x00";
         $lines[] = $divider;
         $lines[] = 'ORDER TOKEN';
@@ -783,5 +798,287 @@ class ThermalPrinterService
         $stripped = preg_replace('/[^\x20-\x7E]/', ' ', $normalized) ?? '';
 
         return trim(preg_replace('/\s+/', ' ', $stripped) ?? '');
+    }
+
+    public function shouldPrintTokenLogo(): bool
+    {
+        return filter_var($this->settings->get('printer_print_logo', true), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    public function getTokenLogoUrl(): ?string
+    {
+        $dataUri = $this->getTokenLogoDataUri();
+        if ($dataUri !== null) {
+            return $dataUri;
+        }
+
+        $resolvedPath = $this->resolveTokenLogoPath();
+        if ($resolvedPath !== null) {
+            $encodedFile = rawurlencode(basename($resolvedPath));
+            if (! app()->runningInConsole() && request()) {
+                $baseUrl = rtrim(request()->getBaseUrl(), '/');
+
+                return $baseUrl . '/img/' . $encodedFile;
+            }
+
+            return asset('img/' . $encodedFile);
+        }
+
+        return null;
+    }
+
+    public function getTokenLogoDataUri(): ?string
+    {
+        $path = $this->resolveTokenLogoPath();
+        if ($path === null) {
+            return null;
+        }
+
+        $cacheKey = 'spotpos_token_logo_uri_' . md5($path . '|' . (string) @filemtime($path) . '|' . (string) @filesize($path));
+        if (isset(self::$logoDataUriCache[$cacheKey])) {
+            return self::$logoDataUriCache[$cacheKey];
+        }
+
+        try {
+            $cached = Cache::get($cacheKey);
+            if (is_string($cached) && $cached !== '') {
+                return self::$logoDataUriCache[$cacheKey] = $cached;
+            }
+        } catch (Throwable) {
+            // Continue without cache read if cache storage is unavailable
+        }
+
+        $canvas = $this->createResizedLogoCanvas($path, 280);
+        if ($canvas === null) {
+            $rawPng = @file_get_contents($path);
+            if (is_string($rawPng) && $rawPng !== '') {
+                return self::$logoDataUriCache[$cacheKey] = 'data:image/png;base64,' . base64_encode($rawPng);
+            }
+
+            return null;
+        }
+
+        $img = $canvas['image'];
+        try {
+            if (function_exists('imagefilter')) {
+                @imagefilter($img, IMG_FILTER_GRAYSCALE);
+            }
+            if (function_exists('imagetruecolortopalette')) {
+                @imagetruecolortopalette($img, false, 16);
+            }
+
+            ob_start();
+            $encoded = imagepng($img, null, 9);
+            $pngBytes = ob_get_clean();
+
+            if (! $encoded || ! is_string($pngBytes) || $pngBytes === '') {
+                return null;
+            }
+
+            $dataUri = 'data:image/png;base64,' . base64_encode($pngBytes);
+            self::$logoDataUriCache[$cacheKey] = $dataUri;
+
+            try {
+                Cache::put($cacheKey, $dataUri, now()->addDays(7));
+            } catch (Throwable) {
+                // Non-fatal if cache write fails
+            }
+
+            return $dataUri;
+        } finally {
+            imagedestroy($img);
+        }
+    }
+
+    public function buildEscPosTokenLogo(int $paperWidth = 80): string
+    {
+        $path = $this->resolveTokenLogoPath();
+        if ($path === null) {
+            return '';
+        }
+
+        $targetWidth = $paperWidth <= 58 ? 176 : 240;
+        $cacheKey = 'spotpos_token_logo_escpos_' . md5($path . '|' . (string) @filemtime($path) . '|' . (string) @filesize($path) . '|' . $targetWidth);
+
+        if (isset(self::$escPosLogoCache[$cacheKey])) {
+            return self::$escPosLogoCache[$cacheKey];
+        }
+
+        try {
+            $cachedB64 = Cache::get($cacheKey);
+            if (is_string($cachedB64) && $cachedB64 !== '') {
+                $decoded = base64_decode($cachedB64, true);
+                if (is_string($decoded) && $decoded !== '') {
+                    return self::$escPosLogoCache[$cacheKey] = $decoded;
+                }
+            }
+        } catch (Throwable) {
+            // Continue without cache read if cache storage is unavailable
+        }
+
+        $canvas = $this->createResizedLogoCanvas($path, $targetWidth);
+        if ($canvas === null) {
+            Log::warning('GD extension unavailable or unreadable token logo; skipping ESC/POS raster logo.', [
+                'logo_path' => $path,
+            ]);
+
+            return '';
+        }
+
+        $img = $canvas['image'];
+        $width = $canvas['width'];
+        $height = $canvas['height'];
+
+        try {
+            $bytesPerRow = intdiv($width, 8);
+            $rasterData = '';
+
+            for ($y = 0; $y < $height; $y++) {
+                for ($bx = 0; $bx < $bytesPerRow; $bx++) {
+                    $byte = 0;
+                    $baseX = $bx * 8;
+                    for ($bit = 0; $bit < 8; $bit++) {
+                        $rgb = imagecolorat($img, $baseX + $bit, $y);
+                        $r = ($rgb >> 16) & 0xFF;
+                        $g = ($rgb >> 8) & 0xFF;
+                        $b = $rgb & 0xFF;
+                        $lum = (299 * $r + 587 * $g + 114 * $b) / 1000;
+                        if ($lum < 150) {
+                            $byte |= (1 << (7 - $bit));
+                        }
+                    }
+                    $rasterData .= chr($byte);
+                }
+            }
+
+            // GS v 0 (m = 0 normal dot density) raster bit image command
+            $command = "\x1D\x76\x30\x00" . pack('v2', $bytesPerRow, $height) . $rasterData;
+            self::$escPosLogoCache[$cacheKey] = $command;
+
+            try {
+                Cache::put($cacheKey, base64_encode($command), now()->addDays(7));
+            } catch (Throwable) {
+                // Non-fatal if cache write fails
+            }
+
+            return $command;
+        } finally {
+            imagedestroy($img);
+        }
+    }
+
+    private function resolveTokenLogoPath(): ?string
+    {
+        $baseDirs = array_filter([
+            public_path('img'),
+            base_path('public' . DIRECTORY_SEPARATOR . 'img'),
+            base_path('public_html' . DIRECTORY_SEPARATOR . 'img'),
+            ! empty($_SERVER['SCRIPT_FILENAME'])
+                ? dirname((string) $_SERVER['SCRIPT_FILENAME']) . DIRECTORY_SEPARATOR . 'img'
+                : null,
+        ]);
+
+        foreach (array_unique($baseDirs) as $dir) {
+            foreach (self::TOKEN_LOGO_FILENAMES as $filename) {
+                $candidate = rtrim($dir, '\\/') . DIRECTORY_SEPARATOR . $filename;
+                if (is_file($candidate) && is_readable($candidate)) {
+                    return $candidate;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return array{image: \GdImage, width: int, height: int}|null
+     */
+    private function createResizedLogoCanvas(string $path, int $targetWidth): ?array
+    {
+        if (! function_exists('imagecreatefromstring') || ! function_exists('imagecreatetruecolor')) {
+            return null;
+        }
+
+        $raw = @file_get_contents($path);
+        if (! is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        $src = @imagecreatefromstring($raw);
+        if (! $src) {
+            return null;
+        }
+
+        try {
+            $sw = imagesx($src);
+            $sh = imagesy($src);
+            if ($sw <= 0 || $sh <= 0) {
+                return null;
+            }
+
+            $minX = $sw;
+            $maxX = -1;
+            $minY = $sh;
+            $maxY = -1;
+            $step = ($sw > 600 || $sh > 600) ? 2 : 1;
+
+            for ($y = 0; $y < $sh; $y += $step) {
+                for ($x = 0; $x < $sw; $x += $step) {
+                    $rgba = imagecolorsforindex($src, imagecolorat($src, $x, $y));
+                    $alphaFactor = (127 - (int) $rgba['alpha']) / 127.0;
+                    $r = 255.0 * (1.0 - $alphaFactor) + (float) $rgba['red'] * $alphaFactor;
+                    $g = 255.0 * (1.0 - $alphaFactor) + (float) $rgba['green'] * $alphaFactor;
+                    $b = 255.0 * (1.0 - $alphaFactor) + (float) $rgba['blue'] * $alphaFactor;
+                    $lum = 0.299 * $r + 0.587 * $g + 0.114 * $b;
+                    if ($lum < 235.0) {
+                        if ($x < $minX) {
+                            $minX = $x;
+                        }
+                        if ($x > $maxX) {
+                            $maxX = $x;
+                        }
+                        if ($y < $minY) {
+                            $minY = $y;
+                        }
+                        if ($y > $maxY) {
+                            $maxY = $y;
+                        }
+                    }
+                }
+            }
+
+            if ($maxX >= $minX && $maxY >= $minY) {
+                $cropX = max(0, $minX - 4);
+                $cropY = max(0, $minY - 4);
+                $cropW = min($sw - $cropX, ($maxX - $minX) + 8);
+                $cropH = min($sh - $cropY, ($maxY - $minY) + 8);
+            } else {
+                $cropX = 0;
+                $cropY = 0;
+                $cropW = $sw;
+                $cropH = $sh;
+            }
+
+            $alignedWidth = max(8, intdiv($targetWidth, 8) * 8);
+            $targetHeight = (int) max(1, round($alignedWidth * ($cropH / max(1, $cropW))));
+
+            $dst = imagecreatetruecolor($alignedWidth, $targetHeight);
+            if (! $dst) {
+                return null;
+            }
+
+            $white = imagecolorallocate($dst, 255, 255, 255);
+            imagefill($dst, 0, 0, $white);
+            imagealphablending($dst, true);
+            imagecopyresampled($dst, $src, 0, 0, $cropX, $cropY, $alignedWidth, $targetHeight, $cropW, $cropH);
+
+            return [
+                'image' => $dst,
+                'width' => $alignedWidth,
+                'height' => $targetHeight,
+            ];
+        } finally {
+            imagedestroy($src);
+        }
     }
 }

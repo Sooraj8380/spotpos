@@ -10,6 +10,7 @@ use App\Models\Token;
 use App\Models\User;
 use App\Services\ThermalPrinterService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 use ZipArchive;
 
@@ -78,6 +79,11 @@ class SilentPrintFlowTest extends TestCase
         $this->assertSame(PrinterJob::STATUS_PENDING, $job->status);
         $this->assertSame('usb', $job->printer_connection);
         $this->assertNotEmpty($job->payload);
+        $this->assertStringContainsString("\x1D\x76\x30\x00", (string) $job->payload);
+
+        $rawDbPayload = (string) DB::table('printer_jobs')->where('id', $job->id)->value('payload');
+        $this->assertStringStartsWith('base64:', $rawDbPayload);
+        $this->assertSame(0, preg_match('/[\x80-\xFF]/', $rawDbPayload));
 
         $agentKey = $event->ensurePrintAgentKey();
 
@@ -90,6 +96,10 @@ class SilentPrintFlowTest extends TestCase
             ->assertJsonCount(1, 'jobs')
             ->assertJsonPath('jobs.0.id', $job->id)
             ->assertJsonPath('jobs.0.token_number', 'TKN-001');
+
+        $decodedAgentBytes = base64_decode((string) $queueRes->json('jobs.0.payload_base64'), true);
+        $this->assertSame($job->fresh()->payload, $decodedAgentBytes);
+        $this->assertStringContainsString("\x1D\x76\x30\x00", (string) $decodedAgentBytes);
 
         $this->assertTrue($printerService->isUsbAgentOnline($event->id));
 
@@ -250,7 +260,11 @@ class SilentPrintFlowTest extends TestCase
 
         $topSection = strstr($escPos, 'ORDER TOKEN', true);
         $this->assertIsString($topSection);
-        $this->assertStringContainsString("\x1D!\x11\x1BE\x01MY BREW HOUSE\x1BE\x00\x1D!\x00", $topSection);
+        $logoPos = strpos($topSection, "\x1D\x76\x30\x00\x1E\x00");
+        $shopNamePos = strpos($topSection, "\x1D!\x11\x1BE\x01MY BREW HOUSE\x1BE\x00\x1D!\x00");
+        $this->assertNotFalse($logoPos);
+        $this->assertNotFalse($shopNamePos);
+        $this->assertLessThan($shopNamePos, $logoPos);
         $this->assertStringNotContainsString('BENGALURU COFFEE POP-UP', $topSection);
         $this->assertStringNotContainsString('EVT-HDR01', $topSection);
         $this->assertStringNotContainsString('REPRINT', $escPos);
@@ -268,12 +282,131 @@ class SilentPrintFlowTest extends TestCase
 
         $htmlHeader = strstr($html, '<div class="center token-label">ORDER TOKEN</div>', true);
         $this->assertIsString($htmlHeader);
-        $this->assertStringContainsString('<div class="center shop-name">MY BREW HOUSE</div>', $htmlHeader);
+        $htmlLogoPos = strpos($htmlHeader, 'class="shop-logo"');
+        $htmlShopPos = strpos($htmlHeader, '<div class="center shop-name">MY BREW HOUSE</div>');
+        $this->assertNotFalse($htmlLogoPos);
+        $this->assertNotFalse($htmlShopPos);
+        $this->assertLessThan($htmlShopPos, $htmlLogoPos);
+        $this->assertStringContainsString('src="data:image/png;base64,', $htmlHeader);
         $this->assertStringNotContainsString('BENGALURU COFFEE POP-UP', $htmlHeader);
         $this->assertStringNotContainsString('EVT-HDR01', $htmlHeader);
         $this->assertStringContainsString('font-size: 20px;', $htmlHeader);
         $this->assertStringNotContainsString('REPRINT', $html);
         $this->assertStringContainsString('TKN-001', $html);
         $this->assertStringContainsString('Bengaluru Coffee Pop-up', $html);
+
+        $showJsonRes = $this->actingAs($admin)->getJson(route('admin.tokens.show', $token));
+        $showJsonRes->assertOk();
+        $this->assertStringStartsWith('data:image/png;base64,', (string) $showJsonRes->json('logo_url'));
+
+        // Verify 58mm roll scales raster logo down cleanly to 176px (22 bytes/row)
+        $event->update(['printer_paper_width' => 58]);
+        $escPos58 = $printerService->buildEscPosTokenReceipt($order->fresh('event'), $token, false);
+        $this->assertStringContainsString("\x1D\x76\x30\x00\x16\x00", $escPos58);
+    }
+
+    public function test_admin_settings_can_toggle_printing_logo_image_in_token_bill(): void
+    {
+        $admin = User::create([
+            'name' => 'Super Admin',
+            'email' => 'settings-admin@example.com',
+            'password' => bcrypt('Password@123'),
+            'role' => User::ROLE_ADMIN,
+            'is_admin' => true,
+            'is_active' => true,
+        ]);
+
+        $event = Event::create([
+            'code' => 'EVT-LOGO01',
+            'token_prefix' => 'TKN',
+            'name' => 'Logo Toggle Stall',
+            'place' => 'Bengaluru',
+            'address' => 'MG Road',
+            'phone_number' => '9876543210',
+            'qr_payload' => 'https://localhost/shop?event=EVT-LOGO01',
+            'is_active' => true,
+            'printer_mode' => Event::PRINTER_MODE_AUTO,
+            'printer_name' => 'POS-80C',
+            'printer_paper_width' => 80,
+            'printer_auto_print' => true,
+        ]);
+
+        $order = Order::create([
+            'event_id' => $event->id,
+            'order_number' => 'ORD-20261214-0002',
+            'token_number' => 'TKN-002',
+            'customer_name' => 'Logo Test',
+            'customer_mobile' => '9876543210',
+            'total_products' => 1,
+            'subtotal' => 100.00,
+            'gst_amount' => 5.00,
+            'discount_amount' => 0.00,
+            'total_amount' => 105.00,
+            'payment_status' => Payment::STATUS_SUCCESS,
+            'order_status' => Order::STATUS_PAID,
+            'ordered_at' => now(),
+            'paid_at' => now(),
+        ]);
+
+        $token = Token::create([
+            'order_id' => $order->id,
+            'event_id' => $event->id,
+            'token_number' => 'TKN-002',
+            'token_scope' => 'event',
+            'token_date' => today(),
+            'sequence_number' => 2,
+            'status' => Token::STATUS_ACTIVE,
+            'issued_at' => now(),
+            'printed_count' => 0,
+        ]);
+
+        $settingsRes = $this->actingAs($admin)->get(route('admin.settings.index'));
+        $settingsRes->assertOk();
+        $settingsRes->assertSee('id="settingsPrinterFieldsRow"', false);
+        $settingsRes->assertSee('id="printer_print_logo"', false);
+
+        // Disable logo printing via Settings
+        $disableRes = $this->actingAs($admin)->put(route('admin.settings.update'), [
+            'shop_name' => 'Crocodile Cafe',
+            'currency_symbol' => '₹',
+            'printer_driver' => 'auto',
+            'printer_name' => 'POS-80C',
+            'printer_port' => 9100,
+            'printer_paper_width' => 80,
+            'printer_auto_print' => '1',
+            'printer_print_logo' => '0',
+        ]);
+        $disableRes->assertRedirect();
+
+        /** @var ThermalPrinterService $printerService */
+        $printerService = app(ThermalPrinterService::class);
+        $this->assertFalse($printerService->shouldPrintTokenLogo());
+
+        $escPosDisabled = $printerService->buildEscPosTokenReceipt($order, $token, false);
+        $this->assertStringNotContainsString("\x1D\x76\x30\x00", $escPosDisabled);
+
+        $htmlDisabled = $this->actingAs($admin)->get(route('admin.tokens.receipt', $token));
+        $htmlDisabled->assertOk();
+        $this->assertStringNotContainsString('class="shop-logo"', (string) $htmlDisabled->getContent());
+
+        $jsonDisabled = $this->actingAs($admin)->getJson(route('admin.tokens.show', $token));
+        $jsonDisabled->assertOk()->assertJsonPath('logo_url', null);
+
+        // Re-enable logo printing via Settings
+        $enableRes = $this->actingAs($admin)->put(route('admin.settings.update'), [
+            'shop_name' => 'Crocodile Cafe',
+            'currency_symbol' => '₹',
+            'printer_driver' => 'auto',
+            'printer_name' => 'POS-80C',
+            'printer_port' => 9100,
+            'printer_paper_width' => 80,
+            'printer_auto_print' => '1',
+            'printer_print_logo' => '1',
+        ]);
+        $enableRes->assertRedirect();
+
+        $this->assertTrue($printerService->shouldPrintTokenLogo());
+        $escPosEnabled = $printerService->buildEscPosTokenReceipt($order, $token, false);
+        $this->assertStringContainsString("\x1D\x76\x30\x00", $escPosEnabled);
     }
 }

@@ -125,6 +125,7 @@
                     @php
                         $selectedDriver = old('printer_driver', $settings['printer_driver'] ?? 'auto');
                         $selectedPaper = (string) old('printer_paper_width', $settings['printer_paper_width'] ?? '80');
+                        $isNetworkDriver = $selectedDriver === 'network';
                         $driverOptions = [
                             'auto' => 'Smart Auto-Print (Local USB / Live Silent Print Connector)',
                             'windows_usb' => 'Windows USB / Raw ESC/POS (Direct Silent Print)',
@@ -136,8 +137,8 @@
                     <input type="hidden" name="printer_connection" value="{{ old('printer_connection', $settings['printer_connection'] ?? 'auto') }}">
                     <input type="hidden" name="printer_port" value="{{ old('printer_port', $settings['printer_port'] ?? '9100') }}">
 
-                    <div class="row g-3 align-items-end">
-                        <div class="col-md-5">
+                    <div class="row g-3 align-items-start" id="settingsPrinterFieldsRow">
+                        <div class="{{ $isNetworkDriver ? 'col-md-6 col-lg-4' : 'col-md-6 col-lg-5' }}" id="settingsPrinterDriverWrap">
                             <label for="settings_printer_driver" class="form-label small fw-medium">Default Print Mode</label>
                             <select id="settings_printer_driver" name="printer_driver" class="form-select">
                                 @foreach ($driverOptions as $driverKey => $driverLabel)
@@ -148,32 +149,42 @@
                             </select>
                             <div class="form-text" style="font-size: 0.72rem;">Smart Auto-Print runs raw ESC/POS directly on Windows and queues silently for the Windows Print Connector on Live (no browser popup or kiosk mode).</div>
                         </div>
-                        <div class="col-md-4">
-                            <label class="form-label small fw-medium">Thermal Printer Name</label>
-                            <input type="text" name="printer_name" value="{{ old('printer_name', $settings['printer_name'] ?? 'POS-80C') }}" class="form-control" placeholder="POS-80C">
+                        <div class="{{ $isNetworkDriver ? 'col-md-6 col-lg-3' : 'col-md-6 col-lg-4' }}" id="settingsPrinterNameWrap">
+                            <label for="settings_printer_name" class="form-label small fw-medium">Thermal Printer Name</label>
+                            <input type="text" id="settings_printer_name" name="printer_name" value="{{ old('printer_name', $settings['printer_name'] ?? 'POS-80C') }}" class="form-control" placeholder="POS-80C">
                             <div class="form-text" style="font-size: 0.72rem;">Target Windows / thermal printer (e.g. <code>POS-80C</code>).</div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="{{ $isNetworkDriver ? 'col-md-6 col-lg-2' : 'col-md-6 col-lg-3' }}" id="settingsPrinterWidthWrap">
                             <label for="settings_printer_paper_width" class="form-label small fw-medium">Roll Width</label>
                             <select id="settings_printer_paper_width" name="printer_paper_width" class="form-select">
                                 <option value="80" {{ $selectedPaper === '80' ? 'selected' : '' }}>80mm Thermal</option>
                                 <option value="58" {{ $selectedPaper === '58' ? 'selected' : '' }}>58mm Thermal</option>
                             </select>
                         </div>
-                        <div class="col-md-5 {{ $selectedDriver === 'network' ? '' : 'd-none' }}" id="settingsPrinterIpWrap">
+                        <div class="col-md-6 col-lg-3 {{ $isNetworkDriver ? '' : 'd-none' }}" id="settingsPrinterIpWrap">
                             <label for="settings_printer_ip" class="form-label small fw-medium">Network Printer IP</label>
                             <input type="text" id="settings_printer_ip" name="printer_ip" value="{{ old('printer_ip', $settings['printer_ip'] ?? '192.168.1.100') }}" class="form-control" placeholder="192.168.1.100">
                         </div>
-                        <div class="col-md-7">
-                            <label class="form-label small fw-medium mb-1">USB Print Agent Keys <span class="text-secondary fw-normal">(isolated per event)</span></label>
-                            <div class="form-control bg-light text-secondary small">
-                                Each event has its own isolated Print Agent Key and 1-click Windows Silent Print Connector (<code>.zip</code>). Download it from <strong>Edit Event</strong>, <strong>Stall Counter</strong>, or <strong>Print Logs</strong>.
-                            </div>
+                    </div>
+
+                    <div class="mt-3">
+                        <label class="form-label small fw-medium mb-1">USB Print Agent Keys <span class="text-secondary fw-normal">(isolated per event)</span></label>
+                        <div class="form-control bg-light text-secondary small">
+                            Each event has its own isolated Print Agent Key and 1-click Windows Silent Print Connector (<code>.zip</code>). Download it from <strong>Edit Event</strong>, <strong>Stall Counter</strong>, or <strong>Print Logs</strong>.
                         </div>
                     </div>
-                    <div class="form-check form-switch mt-3">
-                        <input class="form-check-input" type="checkbox" id="printer_auto_print" name="printer_auto_print" value="1" {{ old('printer_auto_print', $settings['printer_auto_print'] ?? '1') == '1' ? 'checked' : '' }}>
-                        <label class="form-check-label small fw-medium" for="printer_auto_print">Automatically print token ticket on verified payment</label>
+
+                    <div class="d-flex flex-wrap align-items-center gap-4 mt-3">
+                        <div class="form-check form-switch mb-0">
+                            <input type="hidden" name="printer_auto_print" value="0">
+                            <input class="form-check-input" type="checkbox" id="printer_auto_print" name="printer_auto_print" value="1" {{ old('printer_auto_print', $settings['printer_auto_print'] ?? '1') == '1' ? 'checked' : '' }}>
+                            <label class="form-check-label small fw-medium" for="printer_auto_print">Automatically print token ticket on verified payment</label>
+                        </div>
+                        <div class="form-check mb-0">
+                            <input type="hidden" name="printer_print_logo" value="0">
+                            <input class="form-check-input" type="checkbox" id="printer_print_logo" name="printer_print_logo" value="1" {{ old('printer_print_logo', $settings['printer_print_logo'] ?? '1') == '1' ? 'checked' : '' }}>
+                            <label class="form-check-label small fw-medium" for="printer_print_logo">Print logo image in the token bill</label>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -192,10 +203,19 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const driverSelect = document.getElementById('settings_printer_driver');
+    const driverWrap = document.getElementById('settingsPrinterDriverWrap');
+    const nameWrap = document.getElementById('settingsPrinterNameWrap');
+    const widthWrap = document.getElementById('settingsPrinterWidthWrap');
     const ipWrap = document.getElementById('settingsPrinterIpWrap');
     if (driverSelect && ipWrap) {
         const syncIp = function () {
-            ipWrap.classList.toggle('d-none', driverSelect.value !== 'network');
+            const isNetwork = driverSelect.value === 'network';
+            ipWrap.classList.toggle('d-none', !isNetwork);
+            if (driverWrap && nameWrap && widthWrap) {
+                driverWrap.className = isNetwork ? 'col-md-6 col-lg-4' : 'col-md-6 col-lg-5';
+                nameWrap.className = isNetwork ? 'col-md-6 col-lg-3' : 'col-md-6 col-lg-4';
+                widthWrap.className = isNetwork ? 'col-md-6 col-lg-2' : 'col-md-6 col-lg-3';
+            }
         };
         driverSelect.addEventListener('change', syncIp);
         syncIp();

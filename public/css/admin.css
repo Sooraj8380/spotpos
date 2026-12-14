@@ -896,6 +896,24 @@ body {
     font-weight: 700;
 }
 
+.thermal-ticket-preview .shop-logo-wrap {
+    text-align: center;
+    margin: 0 0 4px;
+}
+
+.thermal-ticket-preview .shop-logo {
+    display: block;
+    width: 28mm;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+    object-fit: contain;
+}
+
+.thermal-ticket-preview.is-58mm .shop-logo {
+    width: 22mm;
+}
+
 .thermal-ticket-preview .shop-name {
     font-size: 20px;
     font-weight: 700;

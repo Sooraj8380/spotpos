@@ -73,6 +73,20 @@
             font-weight: 700;
         }
 
+        .shop-logo-wrap {
+            text-align: center;
+            margin: 0 0 4px;
+        }
+
+        .shop-logo {
+            display: block;
+            width: {{ $paperWidth === 58 ? '22mm' : '28mm' }};
+            max-width: 100%;
+            height: auto;
+            margin: 0 auto;
+            object-fit: contain;
+        }
+
         .shop-name {
             font-size: {{ $paperWidth === 58 ? '17px' : '20px' }};
             font-weight: 700;
@@ -215,6 +229,11 @@
     </div>
 
     <div class="ticket" id="tokenTicketRoot">
+        @if (! empty($tokenLogoSrc))
+            <div class="center shop-logo-wrap">
+                <img src="{{ $tokenLogoSrc }}" alt="{{ $shopName }} Logo" class="shop-logo">
+            </div>
+        @endif
         <div class="center shop-name">{{ strtoupper($shopName) }}</div>
 
         <div class="divider"></div>

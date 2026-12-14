@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -9,6 +10,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class PrinterJob extends Model
 {
     use HasFactory;
+
+    private const BASE64_PAYLOAD_PREFIX = 'base64:';
 
     public const TYPE_TOKEN_RECEIPT = 'token_receipt';
     public const TYPE_ORDER_RECEIPT = 'order_receipt';
@@ -45,6 +48,36 @@ class PrinterJob extends Model
         'printed_at' => 'datetime',
         'claimed_at' => 'datetime',
     ];
+
+    /**
+     * Store binary ESC/POS payloads (such as raster logo bytes) as ASCII base64 in
+     * utf8mb4 LONGTEXT columns while transparently returning raw bytes on read.
+     */
+    protected function payload(): Attribute
+    {
+        return Attribute::make(
+            get: function (?string $value): ?string {
+                if ($value === null || ! str_starts_with($value, self::BASE64_PAYLOAD_PREFIX)) {
+                    return $value;
+                }
+
+                $decoded = base64_decode(substr($value, strlen(self::BASE64_PAYLOAD_PREFIX)), true);
+
+                return $decoded !== false ? $decoded : $value;
+            },
+            set: function (?string $value): ?string {
+                if ($value === null || $value === '') {
+                    return $value;
+                }
+
+                if (preg_match('/[\x80-\xFF]/', $value) === 1 || str_starts_with($value, self::BASE64_PAYLOAD_PREFIX)) {
+                    return self::BASE64_PAYLOAD_PREFIX . base64_encode($value);
+                }
+
+                return $value;
+            }
+        );
+    }
 
     public function order(): BelongsTo
     {

@@ -204,8 +204,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 `
                 : '';
 
+            const logoHtml = data.logo_url
+                ? `<div class="center shop-logo-wrap"><img src="${escapeHtml(data.logo_url)}" alt="${escapeHtml(shopName)} Logo" class="shop-logo"></div>`
+                : '';
+
             tokenBodyEl.innerHTML = `
                 <div class="thermal-ticket-preview ${paperWidth === 58 ? 'is-58mm' : 'is-80mm'}">
+                    ${logoHtml}
                     <div class="center shop-name">${escapeHtml(shopName)}</div>
 
                     <div class="divider"></div>

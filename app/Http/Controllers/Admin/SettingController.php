@@ -45,6 +45,7 @@ class SettingController extends Controller
             'printer_port' => ['required', 'integer', 'min:1', 'max:65535'],
             'printer_paper_width' => ['required', 'in:58,80'],
             'printer_auto_print' => ['nullable', 'boolean'],
+            'printer_print_logo' => ['nullable', 'boolean'],
         ]);
 
         $validated['printer_connection'] = match ($validated['printer_driver']) {
@@ -89,6 +90,7 @@ class SettingController extends Controller
 
         // Boolean toggles
         $this->settings->set('printer_auto_print', $request->boolean('printer_auto_print') ? '1' : '0', 'printer');
+        $this->settings->set('printer_print_logo', $request->boolean('printer_print_logo') ? '1' : '0', 'printer');
 
         return back()->with('success', 'Settings saved securely.');
     }
