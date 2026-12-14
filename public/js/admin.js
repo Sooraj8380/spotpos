@@ -165,13 +165,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 tokenOrderBtn.classList.remove('d-none');
             }
 
-            const eventHeaderHtml = data.event
-                ? `
-                    <div class="center stall-name">${escapeHtml(String(data.event.name || '').toUpperCase())}</div>
-                    <div class="center stall-sub">${escapeHtml(String(data.event.place || '').toUpperCase())} (${escapeHtml(data.event.code || '')})</div>
-                `
-                : '';
-
             const eventMetaHtml = data.event
                 ? `
                     <tr>
@@ -185,10 +178,6 @@ document.addEventListener('DOMContentLoaded', function () {
                         <td class="meta-val">${escapeHtml(data.event.place || '—')}</td>
                     </tr>
                 `
-                : '';
-
-            const reprintHtml = data.is_reprint
-                ? '<div class="center"><span class="reprint-tag">*** REPRINT ***</span></div>'
                 : '';
 
             const itemsRows = (order.items || []).length
@@ -218,8 +207,6 @@ document.addEventListener('DOMContentLoaded', function () {
             tokenBodyEl.innerHTML = `
                 <div class="thermal-ticket-preview ${paperWidth === 58 ? 'is-58mm' : 'is-80mm'}">
                     <div class="center shop-name">${escapeHtml(shopName)}</div>
-                    ${eventHeaderHtml}
-                    ${reprintHtml}
 
                     <div class="divider"></div>
                     <div class="center token-label">ORDER TOKEN</div>

@@ -1,7 +1,6 @@
 @php
     $paperWidth = (int) ($printerConfig['paper_width'] ?? 80) <= 58 ? 58 : 80;
     $contentWidthMm = $paperWidth === 58 ? 48 : 72;
-    $isReprint = request()->boolean('reprint') || ($token->printed_count ?? 0) > 0;
     $rawCurrency = (string) ($currencySymbol ?? '₹');
     $displayCurrency = $rawCurrency === '₹' ? 'INR ' : $rawCurrency;
 @endphp
@@ -75,20 +74,10 @@
         }
 
         .shop-name {
-            font-size: {{ $paperWidth === 58 ? '11.5px' : '12.5px' }};
+            font-size: {{ $paperWidth === 58 ? '17px' : '20px' }};
             font-weight: 700;
-            line-height: 1.3;
-        }
-
-        .stall-name {
-            font-size: {{ $paperWidth === 58 ? '11px' : '12px' }};
-            font-weight: 700;
-            line-height: 1.3;
-        }
-
-        .stall-sub {
-            font-size: {{ $paperWidth === 58 ? '11px' : '12px' }};
-            line-height: 1.3;
+            line-height: 1.25;
+            margin-bottom: 2px;
         }
 
         .divider {
@@ -112,13 +101,6 @@
             line-height: 1.1;
             letter-spacing: 0.5px;
             word-break: break-word;
-        }
-
-        .reprint-tag {
-            display: inline-block;
-            font-size: {{ $paperWidth === 58 ? '10.5px' : '11.5px' }};
-            font-weight: 700;
-            margin-top: 2px;
         }
 
         table {
@@ -234,13 +216,6 @@
 
     <div class="ticket" id="tokenTicketRoot">
         <div class="center shop-name">{{ strtoupper($shopName) }}</div>
-        @if ($token->event)
-            <div class="center stall-name">{{ strtoupper($token->event->name) }}</div>
-            <div class="center stall-sub">{{ strtoupper($token->event->place) }} ({{ $token->event->code }})</div>
-        @endif
-        @if ($isReprint)
-            <div class="center"><span class="reprint-tag">*** REPRINT ***</span></div>
-        @endif
 
         <div class="divider"></div>
         <div class="center token-label">ORDER TOKEN</div>

@@ -897,13 +897,14 @@ body {
 }
 
 .thermal-ticket-preview .shop-name {
-    font-size: 12.5px;
+    font-size: 20px;
     font-weight: 700;
-    line-height: 1.3;
+    line-height: 1.25;
+    margin-bottom: 2px;
 }
 
 .thermal-ticket-preview.is-58mm .shop-name {
-    font-size: 11.5px;
+    font-size: 17px;
 }
 
 .thermal-ticket-preview .stall-name {

@@ -575,14 +575,7 @@ class ThermalPrinterService
 
         $lines = [];
         $lines[] = $esc . '@' . $esc . 'a' . "\x01"; // Initialize printer + Center align
-        $lines[] = $esc . 'E' . "\x01" . strtoupper($shopName) . $esc . 'E' . "\x00";
-        if ($order->event) {
-            $lines[] = $esc . 'E' . "\x01" . strtoupper($this->sanitizeEscPosText($order->event->name)) . $esc . 'E' . "\x00";
-            $lines[] = strtoupper($this->sanitizeEscPosText($order->event->place)) . ' (' . $this->sanitizeEscPosText($order->event->code) . ')';
-        }
-        if ($isReprint) {
-            $lines[] = $esc . 'E' . "\x01" . '*** REPRINT ***' . $esc . 'E' . "\x00";
-        }
+        $lines[] = $gs . '!' . "\x11" . $esc . 'E' . "\x01" . strtoupper($shopName) . $esc . 'E' . "\x00" . $gs . '!' . "\x00";
         $lines[] = $divider;
         $lines[] = 'ORDER TOKEN';
         $lines[] = $gs . '!' . "\x11" . $esc . 'E' . "\x01" . $this->sanitizeEscPosText($token->token_number) . $esc . 'E' . "\x00" . $gs . '!' . "\x00";
