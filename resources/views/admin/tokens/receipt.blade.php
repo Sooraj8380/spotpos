@@ -58,7 +58,7 @@
             max-width: 100%;
             margin: 10px auto 20px;
             background: #fff;
-            padding: {{ $paperWidth === 58 ? '2.5mm 3mm 9mm 2.5mm' : '3mm 4mm 11mm 3mm' }};
+            padding: {{ $paperWidth === 58 ? '2.5mm 2.5mm 9mm' : '3mm 3mm 11mm' }};
             font-size: {{ $paperWidth === 58 ? '11px' : '12px' }};
             line-height: 1.35;
             color: #000;
@@ -228,7 +228,7 @@
                 width: 100%;
                 max-width: {{ $contentWidthMm }}mm;
                 margin: 0 auto !important;
-                padding: {{ $paperWidth === 58 ? '2.5mm 3mm 9mm 2.5mm' : '3mm 4mm 11mm 3mm' }};
+                padding: {{ $paperWidth === 58 ? '2.5mm 2.5mm 9mm' : '3mm 3mm 11mm' }};
                 box-shadow: none !important;
                 page-break-inside: avoid;
             }
@@ -324,7 +324,7 @@
                 <td class="right">{{ number_format($order->netSubtotal(), 2) }}</td>
             </tr>
             <tr>
-                <td>GST:</td>
+                <td>GST: 40%</td>
                 <td class="right">{{ number_format((float) $order->gst_amount, 2) }}</td>
             </tr>
             <tr>

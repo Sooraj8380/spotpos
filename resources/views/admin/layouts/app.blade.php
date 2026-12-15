@@ -20,9 +20,15 @@
     <!-- Left Sidebar -->
     <aside class="admin-sidebar" id="adminSidebar">
         <a href="{{ auth()->user()?->isStallHandler() ? route('admin.stall.counter') : route('admin.dashboard') }}" class="sidebar-brand">
-            <div class="sidebar-brand-icon">
-                <i class="bi bi-qr-code-scan"></i>
-            </div>
+            @if (! empty($appShopLogoUrl))
+                <div class="sidebar-brand-logo">
+                    <img src="{{ $appShopLogoUrl }}" alt="{{ $appShopName ?? 'Shop Logo' }}">
+                </div>
+            @else
+                <div class="sidebar-brand-icon">
+                    <i class="bi bi-qr-code-scan"></i>
+                </div>
+            @endif
             <div class="overflow-hidden">
                 <div class="fw-bold text-truncate" style="font-size: 0.96rem;">{{ $appShopName ?? 'SpotPOS Admin' }}</div>
                 <div class="text-secondary text-truncate" style="font-size: 0.72rem;">QR Ordering Console</div>

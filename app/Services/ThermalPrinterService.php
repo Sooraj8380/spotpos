@@ -578,7 +578,7 @@ class ThermalPrinterService
     {
         $config = $this->resolvePrinterConfig($order);
         $shopName = $this->sanitizeEscPosText((string) $this->settings->get('shop_name', 'SpotPOS Cafe & Bistro'));
-        $width = $config['paper_width'] >= 80 ? 45 : 30;
+        $width = $config['paper_width'] >= 80 ? 48 : 32;
         $divider = str_repeat('-', $width);
 
         $esc = "\x1B";
@@ -644,7 +644,7 @@ class ThermalPrinterService
         $lines[] = $divider;
         $lines[] = $this->formatEscPosTotalRow('Total Items:', (string) $order->total_products, $width);
         $lines[] = $this->formatEscPosTotalRow('Subtotal:', number_format($order->netSubtotal(), 2), $width);
-        $lines[] = $this->formatEscPosTotalRow('GST:', number_format((float) $order->gst_amount, 2), $width);
+        $lines[] = $this->formatEscPosTotalRow('GST: 40%', number_format((float) $order->gst_amount, 2), $width);
         $lines[] = $esc . 'E' . "\x01" . $this->formatEscPosTotalRow('Total Paid:', 'INR ' . number_format((float) $order->total_amount, 2), $width) . $esc . 'E' . "\x00";
 
         if (! empty($order->notes)) {
@@ -669,7 +669,7 @@ class ThermalPrinterService
         $shopAddress = $this->sanitizeEscPosText((string) $this->settings->get('shop_address', ''));
         $shopPhone = $this->sanitizeEscPosText((string) $this->settings->get('shop_contact_number', ''));
         $gstin = $this->sanitizeEscPosText((string) $this->settings->get('gstin', ''));
-        $width = $config['paper_width'] >= 80 ? 45 : 30;
+        $width = $config['paper_width'] >= 80 ? 48 : 32;
         $divider = str_repeat('-', $width);
 
         $esc = "\x1B";

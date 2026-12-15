@@ -61,6 +61,27 @@ body {
     flex-shrink: 0;
 }
 
+.sidebar-brand-logo {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    padding: 2px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.sidebar-brand-logo img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+}
+
 .sidebar-nav {
     flex: 1;
     overflow-y: auto;
@@ -874,7 +895,7 @@ body {
     max-width: 100%;
     margin: 2px auto;
     background: #fff;
-    padding: 3mm 4mm 11mm 3mm;
+    padding: 3mm 3mm 11mm;
     font-family: 'Consolas', 'Courier New', 'Segoe UI', monospace;
     font-size: 12px;
     line-height: 1.35;
@@ -884,7 +905,7 @@ body {
 
 .thermal-ticket-preview.is-58mm {
     width: 48mm;
-    padding: 2.5mm 3mm 9mm 2.5mm;
+    padding: 2.5mm 2.5mm 9mm;
     font-size: 11px;
 }
 

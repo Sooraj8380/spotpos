@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Event;
 use App\Services\SettingService;
 use App\Services\ThermalPrinterService;
+use App\Support\PublicMedia;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\View;
@@ -33,9 +34,24 @@ class AppServiceProvider extends ServiceProvider
                 $settings = app(SettingService::class);
                 $view->with('appShopName', $settings->get('shop_name', 'SpotPOS Admin'));
                 $view->with('currencySymbol', $settings->get('currency_symbol', '₹'));
+
+                $shopLogoUrl = PublicMedia::url($settings->get('shop_logo'));
+                if ($shopLogoUrl === null) {
+                    foreach (['Crocodile_Mascot_Badge_Logo.png', 'Crocodile Mascot Badge Logo.png'] as $logoFile) {
+                        if (is_file(public_path('img/' . $logoFile))) {
+                            $encodedLogo = rawurlencode($logoFile);
+                            $shopLogoUrl = (! app()->runningInConsole() && request())
+                                ? rtrim(request()->getBaseUrl(), '/') . '/img/' . $encodedLogo
+                                : asset('img/' . $encodedLogo);
+                            break;
+                        }
+                    }
+                }
+                $view->with('appShopLogoUrl', $shopLogoUrl);
             } catch (Throwable) {
                 $view->with('appShopName', 'SpotPOS Admin');
                 $view->with('currencySymbol', '₹');
+                $view->with('appShopLogoUrl', null);
             }
 
             $stallAutoPrintConfig = null;

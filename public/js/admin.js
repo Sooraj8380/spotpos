@@ -261,7 +261,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             <td class="right">${escapeHtml(order.subtotal || '0.00')}</td>
                         </tr>
                         <tr>
-                            <td>GST:</td>
+                            <td>GST: 40%</td>
                             <td class="right">${escapeHtml(order.gst_amount || '0.00')}</td>
                         </tr>
                         <tr>

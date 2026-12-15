@@ -287,15 +287,15 @@ class SilentPrintFlowTest extends TestCase
         $this->assertStringContainsString('TKN-001', $afterToken);
         $this->assertStringContainsString('Bengaluru Coffee Pop-up', $afterToken);
         $this->assertStringContainsString('ORD-20261214-0001', $afterToken);
-        $this->assertStringContainsString(str_repeat('-', 45), $afterToken);
-        $this->assertStringNotContainsString(str_repeat('-', 48), $afterToken);
+        $this->assertStringContainsString(str_repeat('-', 48), $afterToken);
+        $this->assertStringNotContainsString(str_repeat('-', 49), $afterToken);
         $this->assertMatchesRegularExpression('/ITEM\s+QTY\s+PRICE/', $afterToken);
         $this->assertMatchesRegularExpression('/Filter Coffee\s+x1\s+100\.00/', $afterToken);
         $this->assertMatchesRegularExpression('/Total Items:\s+1/', $afterToken);
         $this->assertMatchesRegularExpression('/Subtotal:\s+100\.00/', $afterToken);
-        $this->assertMatchesRegularExpression('/GST:\s+5\.00/', $afterToken);
+        $this->assertMatchesRegularExpression('/GST: 40%\s+5\.00/', $afterToken);
         $this->assertMatchesRegularExpression('/Total Paid:\s+INR 105\.00/', $afterToken);
-        $this->assertStringContainsString("Please collect your order at the counter as\nper your token number.", $afterToken);
+        $this->assertStringContainsString("Please collect your order at the counter as per\nyour token number.", $afterToken);
 
         $htmlRes = $this->actingAs($admin)->get(route('admin.tokens.receipt', ['token' => $token, 'reprint' => 1]));
         $htmlRes->assertOk();
@@ -318,9 +318,10 @@ class SilentPrintFlowTest extends TestCase
         $this->assertStringContainsString('Bengaluru Coffee Pop-up', $html);
         $this->assertStringContainsString('<th class="price-col">PRICE</th>', $html);
         $this->assertStringContainsString('<td class="price-col">100.00</td>', $html);
+        $this->assertStringContainsString('padding: 3mm 3mm 11mm;', $html);
         $this->assertStringContainsString('<td>Subtotal:</td>', $html);
         $this->assertStringContainsString('<td class="right">100.00</td>', $html);
-        $this->assertStringContainsString('<td>GST:</td>', $html);
+        $this->assertStringContainsString('<td>GST: 40%</td>', $html);
         $this->assertStringContainsString('<td class="right">5.00</td>', $html);
         $this->assertStringContainsString('<div class="footer-msg">Please collect your order at the counter as per your token number.</div>', $html);
 
@@ -333,17 +334,17 @@ class SilentPrintFlowTest extends TestCase
             ->assertJsonPath('order.items.0.line_total', '105.00');
         $this->assertStringStartsWith('data:image/png;base64,', (string) $showJsonRes->json('logo_url'));
 
-        // Verify 58mm roll scales raster logo down cleanly to 176px (22 bytes/row) and keeps right margin gap (30 cols)
+        // Verify 58mm roll scales raster logo down cleanly to 176px (22 bytes/row) and uses full symmetric width (32 cols)
         $event->update(['printer_paper_width' => 58]);
         $escPos58 = $printerService->buildEscPosTokenReceipt($order->fresh('event'), $token, false);
         $this->assertStringContainsString("\x1D\x76\x30\x00\x16\x00", $escPos58);
-        $this->assertStringContainsString(str_repeat('-', 30), $escPos58);
-        $this->assertStringNotContainsString(str_repeat('-', 32), $escPos58);
+        $this->assertStringContainsString(str_repeat('-', 32), $escPos58);
+        $this->assertStringNotContainsString(str_repeat('-', 33), $escPos58);
         $this->assertMatchesRegularExpression('/Filter Coffee\s+x1\s+100\.00/', $escPos58);
         $this->assertMatchesRegularExpression('/Subtotal:\s+100\.00/', $escPos58);
-        $this->assertMatchesRegularExpression('/GST:\s+5\.00/', $escPos58);
+        $this->assertMatchesRegularExpression('/GST: 40%\s+5\.00/', $escPos58);
         $this->assertMatchesRegularExpression('/Total Paid:\s+INR 105\.00/', $escPos58);
-        $this->assertStringContainsString("Please collect your order at\nthe counter as per your token\nnumber.", $escPos58);
+        $this->assertStringContainsString("Please collect your order at the\ncounter as per your token\nnumber.", $escPos58);
     }
 
     public function test_admin_settings_can_toggle_printing_logo_image_in_token_bill(): void
@@ -540,7 +541,7 @@ class SilentPrintFlowTest extends TestCase
         $this->assertMatchesRegularExpression('/Butter Croissant\s+x2\s+200\.00/', $escPos);
         $this->assertMatchesRegularExpression('/Total Items:\s+3/', $escPos);
         $this->assertMatchesRegularExpression('/Subtotal:\s+380\.00/', $escPos);
-        $this->assertMatchesRegularExpression('/GST:\s+19\.00/', $escPos);
+        $this->assertMatchesRegularExpression('/GST: 40%\s+19\.00/', $escPos);
         $this->assertMatchesRegularExpression('/Total Paid:\s+INR 399\.00/', $escPos);
         $this->assertStringNotContainsString('Discount:', $escPos);
 
@@ -562,5 +563,35 @@ class SilentPrintFlowTest extends TestCase
             ->assertJsonPath('order.total_amount', '399.00')
             ->assertJsonPath('order.items.0.line_subtotal', '180.00')
             ->assertJsonPath('order.items.1.line_subtotal', '200.00');
+    }
+
+    public function test_admin_sidebar_shows_shop_logo_instead_of_qr_icon(): void
+    {
+        $admin = User::create([
+            'name' => 'Sidebar Admin',
+            'email' => 'sidebar-admin@example.com',
+            'password' => bcrypt('Password@123'),
+            'role' => User::ROLE_ADMIN,
+            'is_admin' => true,
+            'is_active' => true,
+        ]);
+
+        // Fallback built-in badge logo when no custom shop_logo is uploaded
+        $defaultRes = $this->actingAs($admin)->get(route('admin.dashboard'));
+        $defaultRes->assertOk();
+        $defaultHtml = (string) $defaultRes->getContent();
+        $this->assertStringContainsString('class="sidebar-brand-logo"', $defaultHtml);
+        $this->assertStringContainsString('Crocodile%20Mascot%20Badge%20Logo.png', $defaultHtml);
+        $this->assertStringNotContainsString('bi-qr-code-scan', $defaultHtml);
+
+        // Custom uploaded shop_logo from Settings takes precedence
+        app(\App\Services\SettingService::class)->set('shop_logo', 'shop/custom-brand.png', 'shop');
+
+        $customRes = $this->actingAs($admin)->get(route('admin.dashboard'));
+        $customRes->assertOk();
+        $customHtml = (string) $customRes->getContent();
+        $this->assertStringContainsString('class="sidebar-brand-logo"', $customHtml);
+        $this->assertStringContainsString('/media/shop/custom-brand.png', $customHtml);
+        $this->assertStringNotContainsString('bi-qr-code-scan', $customHtml);
     }
 }
