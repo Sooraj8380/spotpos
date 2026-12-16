@@ -10,9 +10,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Token Ticket - {{ $token->token_number }}</title>
-    @if (! empty($appFaviconUrl))
-        <link rel="icon" type="image/png" href="{{ $appFaviconUrl }}">
-    @endif
+    <link rel="icon" type="image/png" href="{{ asset('user_assets/img/logo/favicon.png') }}">
     <style>
         @page {
             size: {{ $paperWidth }}mm auto;

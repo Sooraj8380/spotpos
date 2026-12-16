@@ -51,8 +51,6 @@ class AppServiceProvider extends ServiceProvider
                 $view->with('appShopLogoUrl', null);
             }
 
-            $view->with('appFaviconUrl', $this->resolvePublicImageUrl('crocodile_favicon.png', true));
-
             $stallAutoPrintConfig = null;
             $activeStallEvent = null;
             $handlerAssignedEvents = collect();
