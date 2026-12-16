@@ -982,7 +982,7 @@ body {
 }
 
 .thermal-ticket-preview .token-box {
-    padding: 2px 0 4px;
+    padding: 2px 0;
     margin: 0;
     text-align: center;
     font-size: 28px;
@@ -993,8 +993,27 @@ body {
 }
 
 .thermal-ticket-preview.is-58mm .token-box {
-    padding: 2px 0 3px;
+    padding: 2px 0;
     font-size: 24px;
+}
+
+.thermal-ticket-preview .token-datetime-wrap {
+    text-align: center;
+    margin: 8px 0 4px;
+}
+
+.thermal-ticket-preview .token-datetime {
+    display: inline-block;
+    color: #000;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: 0.2px;
+}
+
+.thermal-ticket-preview.is-58mm .token-datetime {
+    font-size: 13px;
+    letter-spacing: 0;
 }
 
 .thermal-ticket-preview .reprint-tag {
@@ -1131,11 +1150,41 @@ body {
     font-size: 11.5px;
     font-weight: 700;
     margin-top: 2px;
-    padding-bottom: 2mm;
+    padding-bottom: 1mm;
+}
+
+.thermal-ticket-preview .footer-branding-wrap {
+    text-align: center;
+    margin: 6px 0 0;
+}
+
+.thermal-ticket-preview .footer-branding-img {
+    display: block;
+    width: 30mm;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+    object-fit: contain;
+}
+
+.thermal-ticket-preview.is-58mm .footer-branding-img {
+    width: 24mm;
 }
 
 .thermal-ticket-preview.is-58mm .footer-msg,
 .thermal-ticket-preview.is-58mm .footer-thanks {
+    font-size: 10.5px;
+}
+
+.thermal-ticket-preview .footer-quote {
+    text-align: center;
+    font-size: 11.5px;
+    font-weight: 400;
+    line-height: 1.35;
+    margin-top: 5px;
+}
+
+.thermal-ticket-preview.is-58mm .footer-quote {
     font-size: 10.5px;
 }
 

@@ -21,6 +21,11 @@ class ThermalPrinterService
         'Crocodile Mascot Badge Logo.png',
     ];
 
+    private const PERSONAL_BRANDING_FILENAMES = [
+        'Personal_branding .jpg.jpeg',
+        'Personal_branding.jpg.jpeg',
+    ];
+
     /** @var array<string, string> */
     private static array $escPosLogoCache = [];
 
@@ -577,7 +582,6 @@ class ThermalPrinterService
     public function buildEscPosTokenReceipt(Order $order, Token $token, bool $isReprint = false): string
     {
         $config = $this->resolvePrinterConfig($order);
-        $shopName = $this->sanitizeEscPosText((string) $this->settings->get('shop_name', 'SpotPOS Cafe & Bistro'));
         $width = $config['paper_width'] >= 80 ? 48 : 32;
         $divider = str_repeat('-', $width);
 
@@ -590,10 +594,11 @@ class ThermalPrinterService
             ? $this->buildEscPosTokenLogo((int) $config['paper_width'])
             : '';
         $lines[] = $logoRaster !== '' ? ($headerInit . $logoRaster) : $headerInit;
-        $lines[] = $gs . '!' . "\x11" . $esc . 'E' . "\x01" . strtoupper($shopName) . $esc . 'E' . "\x00" . $gs . '!' . "\x00";
         $lines[] = $divider;
         $lines[] = 'ORDER TOKEN';
         $lines[] = $gs . '!' . "\x11" . $esc . 'E' . "\x01" . $this->sanitizeEscPosText($token->token_number) . $esc . 'E' . "\x00" . $gs . '!' . "\x00";
+        $lines[] = '';
+        $lines[] = $gs . '!' . "\x01" . $esc . 'E' . "\x01" . $this->sanitizeEscPosText($token->issued_at->format('d M Y, h:i A')) . $esc . 'E' . "\x00" . $gs . '!' . "\x00";
         $lines[] = $divider;
         $lines[] = $esc . 'a' . "\x00"; // Left align
 
@@ -609,9 +614,6 @@ class ThermalPrinterService
             $lines[] = $line;
         }
         foreach ($this->formatEscPosMetaRow('Customer', $order->customer_name, $width) as $line) {
-            $lines[] = $line;
-        }
-        foreach ($this->formatEscPosMetaRow('Date', $token->issued_at->format('d M Y, h:i A'), $width) as $line) {
             $lines[] = $line;
         }
         foreach ($this->formatEscPosMetaRow('Payment', $order->payment_status === 'success' ? 'PAID' : strtoupper((string) $order->payment_status), $width) as $line) {
@@ -656,7 +658,18 @@ class ThermalPrinterService
 
         $lines[] = $divider;
         $lines[] = $esc . 'a' . "\x01" . wordwrap('Please collect your order at the counter as per your token number.', $width, "\n", true);
-        $lines[] = $esc . 'E' . "\x01" . 'Thank you for your order!' . $esc . 'E' . "\x00" . "\n\n\n\n\n\n";
+        $lines[] = $esc . 'E' . "\x01" . 'Thank you for your order!' . $esc . 'E' . "\x00";
+
+        $brandingRaster = $this->buildEscPosPersonalBrandingImage((int) $config['paper_width']);
+        if ($brandingRaster !== '') {
+            $lines[] = '';
+            $lines[] = $esc . 'a' . "\x01" . $brandingRaster;
+        }
+        $lines[] = '';
+        $lines[] = $esc . 'a' . "\x01" . 'A Visionary Mind.';
+        $lines[] = 'An Innovative Approach.';
+        $lines[] = 'A Lasting Impact.' . "\n\n\n\n\n\n";
+
         $lines[] = $gs . 'V' . "\x01"; // Partial cut
 
         return implode("\n", $lines);
@@ -811,34 +824,66 @@ class ThermalPrinterService
 
     public function getTokenLogoUrl(): ?string
     {
-        $dataUri = $this->getTokenLogoDataUri();
-        if ($dataUri !== null) {
-            return $dataUri;
-        }
-
-        $resolvedPath = $this->resolveTokenLogoPath();
-        if ($resolvedPath !== null) {
-            $encodedFile = rawurlencode(basename($resolvedPath));
-            if (! app()->runningInConsole() && request()) {
-                $baseUrl = rtrim(request()->getBaseUrl(), '/');
-
-                return $baseUrl . '/img/' . $encodedFile;
-            }
-
-            return asset('img/' . $encodedFile);
-        }
-
-        return null;
+        return $this->getImageUrl(self::TOKEN_LOGO_FILENAMES, 'spotpos_token_logo_uri_');
     }
 
     public function getTokenLogoDataUri(): ?string
     {
-        $path = $this->resolveTokenLogoPath();
+        return $this->getImageDataUri($this->resolveTokenLogoPath(), 'spotpos_token_logo_uri_');
+    }
+
+    public function buildEscPosTokenLogo(int $paperWidth = 80): string
+    {
+        return $this->buildEscPosRasterFromPath($this->resolveTokenLogoPath(), 'spotpos_token_logo_escpos_', $paperWidth);
+    }
+
+    public function getPersonalBrandingImageUrl(): ?string
+    {
+        return $this->getImageUrl(self::PERSONAL_BRANDING_FILENAMES, 'spotpos_personal_branding_uri_');
+    }
+
+    public function getPersonalBrandingImageDataUri(): ?string
+    {
+        return $this->getImageDataUri($this->resolvePersonalBrandingPath(), 'spotpos_personal_branding_uri_');
+    }
+
+    public function buildEscPosPersonalBrandingImage(int $paperWidth = 80): string
+    {
+        return $this->buildEscPosRasterFromPath($this->resolvePersonalBrandingPath(), 'spotpos_personal_branding_escpos_', $paperWidth);
+    }
+
+    /**
+     * @param  array<int, string>  $filenames
+     */
+    private function getImageUrl(array $filenames, string $cachePrefix): ?string
+    {
+        $resolvedPath = $this->resolveImgFilePath($filenames);
+        if ($resolvedPath === null) {
+            return null;
+        }
+
+        $dataUri = $this->getImageDataUri($resolvedPath, $cachePrefix);
+        if ($dataUri !== null) {
+            return $dataUri;
+        }
+
+        $encodedFile = rawurlencode(basename($resolvedPath));
+        if (! app()->runningInConsole() && request()) {
+            $baseUrl = rtrim(request()->getBaseUrl(), '/');
+
+            return $baseUrl . '/img/' . $encodedFile;
+        }
+
+        return asset('img/' . $encodedFile);
+    }
+
+    private function getImageDataUri(?string $path, string $cachePrefix, int $targetWidth = 280): ?string
+    {
         if ($path === null) {
             return null;
         }
 
-        $cacheKey = 'spotpos_token_logo_uri_' . md5($path . '|' . (string) @filemtime($path) . '|' . (string) @filesize($path));
+        $cacheKey = $cachePrefix . md5($path . '|' . (string) @filemtime($path) . '|' . (string) @filesize($path));
         if (isset(self::$logoDataUriCache[$cacheKey])) {
             return self::$logoDataUriCache[$cacheKey];
         }
@@ -852,11 +897,14 @@ class ThermalPrinterService
             // Continue without cache read if cache storage is unavailable
         }
 
-        $canvas = $this->createResizedLogoCanvas($path, 280);
+        $canvas = $this->createResizedLogoCanvas($path, $targetWidth);
         if ($canvas === null) {
-            $rawPng = @file_get_contents($path);
-            if (is_string($rawPng) && $rawPng !== '') {
-                return self::$logoDataUriCache[$cacheKey] = 'data:image/png;base64,' . base64_encode($rawPng);
+            $rawBytes = @file_get_contents($path);
+            if (is_string($rawBytes) && $rawBytes !== '') {
+                $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+                $mime = in_array($ext, ['jpg', 'jpeg'], true) ? 'image/jpeg' : 'image/png';
+
+                return self::$logoDataUriCache[$cacheKey] = 'data:' . $mime . ';base64,' . base64_encode($rawBytes);
             }
 
             return null;
@@ -894,15 +942,14 @@ class ThermalPrinterService
         }
     }
 
-    public function buildEscPosTokenLogo(int $paperWidth = 80): string
+    private function buildEscPosRasterFromPath(?string $path, string $cachePrefix, int $paperWidth = 80): string
     {
-        $path = $this->resolveTokenLogoPath();
         if ($path === null) {
             return '';
         }
 
         $targetWidth = $paperWidth <= 58 ? 176 : 240;
-        $cacheKey = 'spotpos_token_logo_escpos_' . md5($path . '|' . (string) @filemtime($path) . '|' . (string) @filesize($path) . '|' . $targetWidth);
+        $cacheKey = $cachePrefix . md5($path . '|' . (string) @filemtime($path) . '|' . (string) @filesize($path) . '|' . $targetWidth);
 
         if (isset(self::$escPosLogoCache[$cacheKey])) {
             return self::$escPosLogoCache[$cacheKey];
@@ -922,8 +969,8 @@ class ThermalPrinterService
 
         $canvas = $this->createResizedLogoCanvas($path, $targetWidth);
         if ($canvas === null) {
-            Log::warning('GD extension unavailable or unreadable token logo; skipping ESC/POS raster logo.', [
-                'logo_path' => $path,
+            Log::warning('GD extension unavailable or unreadable thermal raster image; skipping ESC/POS raster.', [
+                'image_path' => $path,
             ]);
 
             return '';
@@ -973,6 +1020,19 @@ class ThermalPrinterService
 
     private function resolveTokenLogoPath(): ?string
     {
+        return $this->resolveImgFilePath(self::TOKEN_LOGO_FILENAMES);
+    }
+
+    private function resolvePersonalBrandingPath(): ?string
+    {
+        return $this->resolveImgFilePath(self::PERSONAL_BRANDING_FILENAMES);
+    }
+
+    /**
+     * @param  array<int, string>  $filenames
+     */
+    private function resolveImgFilePath(array $filenames): ?string
+    {
         $baseDirs = array_filter([
             public_path('img'),
             base_path('public' . DIRECTORY_SEPARATOR . 'img'),
@@ -983,7 +1043,7 @@ class ThermalPrinterService
         ]);
 
         foreach (array_unique($baseDirs) as $dir) {
-            foreach (self::TOKEN_LOGO_FILENAMES as $filename) {
+            foreach ($filenames as $filename) {
                 $candidate = rtrim($dir, '\\/') . DIRECTORY_SEPARATOR . $filename;
                 if (is_file($candidate) && is_readable($candidate)) {
                     return $candidate;

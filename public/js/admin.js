@@ -202,14 +202,20 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? `<div class="center shop-logo-wrap"><img src="${escapeHtml(data.logo_url)}" alt="${escapeHtml(shopName)} Logo" class="shop-logo"></div>`
                 : '';
 
+            const brandingHtml = data.branding_image_url
+                ? `<div class="center footer-branding-wrap"><img src="${escapeHtml(data.branding_image_url)}" alt="Branding" class="footer-branding-img"></div>`
+                : '';
+
             tokenBodyEl.innerHTML = `
                 <div class="thermal-ticket-preview ${paperWidth === 58 ? 'is-58mm' : 'is-80mm'}">
                     ${logoHtml}
-                    <div class="center shop-name">${escapeHtml(shopName)}</div>
 
                     <div class="divider"></div>
                     <div class="center token-label">ORDER TOKEN</div>
                     <div class="token-box">${escapeHtml(data.token_number || '—')}</div>
+                    <div class="token-datetime-wrap">
+                        <span class="token-datetime">${escapeHtml(data.issued_at || '—')}</span>
+                    </div>
                     <div class="divider"></div>
 
                     <table class="meta-table">
@@ -223,11 +229,6 @@ document.addEventListener('DOMContentLoaded', function () {
                             <td class="meta-label">Customer</td>
                             <td class="meta-sep">:</td>
                             <td class="meta-val">${escapeHtml(order.customer_name || '—')}</td>
-                        </tr>
-                        <tr>
-                            <td class="meta-label">Date</td>
-                            <td class="meta-sep">:</td>
-                            <td class="meta-val">${escapeHtml(data.issued_at || '—')}</td>
                         </tr>
                         <tr>
                             <td class="meta-label">Payment</td>
@@ -275,6 +276,12 @@ document.addEventListener('DOMContentLoaded', function () {
                     <div class="divider"></div>
                     <div class="footer-msg">Please collect your order at the counter as per your token number.</div>
                     <div class="footer-thanks">Thank you for your order!</div>
+                    ${brandingHtml}
+                    <div class="footer-quote">
+                        <div>A Visionary Mind.</div>
+                        <div>An Innovative Approach.</div>
+                        <div>A Lasting Impact.</div>
+                    </div>
                 </div>
             `;
         } catch (err) {

@@ -19,10 +19,10 @@
         grid-template-columns: 1.08fr 0.92fr;
     }
 
-    /* Left Visual Panel — Seamless Food Truck Canvas */
+    /* Left Visual Panel — Dark Showcase Canvas */
     .login-visual {
         position: relative;
-        background: radial-gradient(circle at 50% 48%, #fcf2de 0%, #f1dab3 60%, #e5c48f 100%);
+        background: radial-gradient(circle at 50% 48%, #101216 0%, #07080b 60%, #030406 100%);
         padding: 2.5rem 3rem;
         display: flex;
         flex-direction: column;
@@ -38,22 +38,31 @@
     }
 
     .visual-logo {
-        width: 40px;
-        height: 40px;
+        width: 44px;
+        height: 44px;
         border-radius: 11px;
-        background: #0f172a;
-        color: #ffffff;
+        background: rgba(255, 255, 255, 0.96);
+        border: 1px solid rgba(255, 255, 255, 0.22);
+        padding: 3px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        font-size: 1.15rem;
-        box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.35);
+        overflow: hidden;
+        flex-shrink: 0;
+        box-shadow: 0 8px 18px -6px rgba(0, 0, 0, 0.55);
+    }
+
+    .visual-logo img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+        display: block;
     }
 
     .visual-brand-name {
         font-size: 1.02rem;
         font-weight: 700;
-        color: #1e293b;
+        color: #f8fafc;
         letter-spacing: -0.015em;
         line-height: 1.2;
     }
@@ -61,7 +70,7 @@
     .visual-brand-sub {
         font-size: 0.74rem;
         font-weight: 500;
-        color: #5c5346;
+        color: #94a3b8;
     }
 
     .visual-stage {
@@ -85,15 +94,7 @@
     }
 
     .visual-art-wrap::after {
-        content: "";
-        position: absolute;
-        bottom: 8%;
-        left: 16%;
-        right: 16%;
-        height: 18px;
-        background: radial-gradient(ellipse at center, rgba(92, 62, 24, 0.18) 0%, transparent 72%);
-        pointer-events: none;
-        z-index: 0;
+        display: none;
     }
 
     .visual-art {
@@ -104,9 +105,15 @@
         height: auto;
         aspect-ratio: 1 / 1;
         object-fit: contain;
-        /* Feather outer JPEG edges seamlessly into the radial background */
-        -webkit-mask-image: radial-gradient(closest-side, #000 72%, rgba(0, 0, 0, 0.7) 86%, transparent 100%);
-        mask-image: radial-gradient(closest-side, #000 72%, rgba(0, 0, 0, 0.7) 86%, transparent 100%);
+        /* Feather all four edges seamlessly into the dark canvas background */
+        -webkit-mask-image:
+            linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.55) 7%, #000 16%, #000 84%, rgba(0, 0, 0, 0.55) 93%, transparent 100%),
+            linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 7%, #000 16%, #000 84%, rgba(0, 0, 0, 0.55) 93%, transparent 100%);
+        -webkit-mask-composite: source-in;
+        mask-image:
+            linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.55) 7%, #000 16%, #000 84%, rgba(0, 0, 0, 0.55) 93%, transparent 100%),
+            linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.55) 7%, #000 16%, #000 84%, rgba(0, 0, 0, 0.55) 93%, transparent 100%);
+        mask-composite: intersect;
         transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
@@ -122,7 +129,7 @@
     .visual-headline {
         font-size: 1.35rem;
         font-weight: 700;
-        color: #1e293b;
+        color: #f8fafc;
         letter-spacing: -0.025em;
         line-height: 1.3;
         margin-bottom: 0.35rem;
@@ -130,7 +137,7 @@
 
     .visual-copy {
         font-size: 0.88rem;
-        color: #5c5346;
+        color: #cbd5e1;
         line-height: 1.5;
         margin: 0;
     }
@@ -139,7 +146,7 @@
     .login-main {
         background:
             radial-gradient(circle at 88% 14%, rgba(99, 102, 241, 0.15) 0%, transparent 46%),
-            radial-gradient(circle at 10% 88%, rgba(241, 218, 179, 0.45) 0%, transparent 50%),
+            radial-gradient(circle at 10% 88%, rgba(16, 185, 129, 0.08) 0%, transparent 50%),
             linear-gradient(155deg, #ffffff 0%, #f8fafc 46%, #eef2ff 100%);
         display: flex;
         flex-direction: column;
@@ -163,6 +170,19 @@
             0 24px 50px -18px rgba(15, 23, 42, 0.12),
             0 6px 18px -6px rgba(79, 70, 229, 0.08);
         animation: formFadeIn 0.45s ease-out both;
+    }
+
+    .login-brand-logo {
+        display: flex;
+        justify-content: center;
+        margin-bottom: 1rem;
+    }
+
+    .login-brand-logo img {
+        width: 96px;
+        height: 96px;
+        object-fit: contain;
+        display: block;
     }
 
     .login-title {
@@ -397,6 +417,11 @@
             border-radius: 18px;
         }
 
+        .login-brand-logo img {
+            width: 76px;
+            height: 76px;
+        }
+
         .login-subtitle {
             margin-bottom: 1.5rem;
         }
@@ -410,7 +435,10 @@
     <section class="login-visual" aria-label="Brand showcase">
         <div class="visual-header">
             <span class="visual-logo">
-                <i class="bi bi-qr-code-scan"></i>
+                <img
+                    src="{{ asset('img/crocodile_logo.png') }}"
+                    alt="{{ $appShopName ?? 'SpotPOS' }} Logo"
+                >
             </span>
             <div>
                 <div class="visual-brand-name">{{ $appShopName ?? 'SpotPOS Admin' }}</div>
@@ -421,8 +449,8 @@
         <div class="visual-stage">
             <div class="visual-art-wrap">
                 <img
-                    src="{{ asset('img/foodtruck.jpg') }}"
-                    alt="{{ $appShopName ?? 'SpotPOS' }} food truck illustration"
+                    src="{{ asset('img/' . rawurlencode('WHY CROCODILE.png')) }}"
+                    alt="{{ $appShopName ?? 'SpotPOS' }} Crocodile drinks showcase"
                     class="visual-art"
                 >
             </div>
@@ -439,8 +467,14 @@
     <!-- Right Sign-In Column -->
     <main class="login-main">
         <div class="login-box">
+            <div class="login-brand-logo">
+                <img
+                    src="{{ asset('img/crocodile_logo.png') }}"
+                    alt="{{ $appShopName ?? 'SpotPOS' }} Logo"
+                >
+            </div>
             <h1 class="login-title">Welcome back</h1>
-            <p class="login-subtitle">Sign in to access your QR Shop Admin Panel</p>
+            <p class="login-subtitle">Sign in to access Admin Panel</p>
 
             @if (session('success'))
                 <div class="alert alert-success alert-dismissible fade show login-alert" role="alert">
@@ -518,14 +552,7 @@
                     <div id="loginPasswordFeedback" class="invalid-feedback @error('password') d-block @enderror">@error('password'){{ $message }}@enderror</div>
                 </div>
 
-                <div class="mb-4 d-flex justify-content-between align-items-center remember-check">
-                    <div class="form-check">
-                        <input class="form-check-input" type="checkbox" name="remember" id="remember" {{ old('remember') ? 'checked' : '' }}>
-                        <label class="form-check-label small text-secondary" for="remember">
-                            Remember me on this device
-                        </label>
-                    </div>
-                </div>
+                
 
                 <button type="submit" class="btn btn-signin" id="loginSubmitBtn">
                     <span>Sign In to Admin Panel</span>

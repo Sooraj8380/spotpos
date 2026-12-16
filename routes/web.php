@@ -13,25 +13,14 @@ use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\StallCounterController;
 use App\Http\Controllers\Admin\TokenController;
 use App\Http\Controllers\Admin\UserController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\ShopController;
 use App\Support\PublicMedia;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Route;
 
-// Public Customer QR Storefront (/shop) + legacy /?event= redirect
-Route::get('/', function (Request $request) {
-    if ($request->filled('event')) {
-        return redirect()->route('shop.index', ['event' => $request->query('event')]);
-    }
-
-    $user = $request->user();
-    if ($user && method_exists($user, 'isStallHandler') && $user->isStallHandler()) {
-        return redirect()->route('admin.stall.counter');
-    }
-
-    return redirect()->route('admin.dashboard');
-});
+// Public Main Landing Page (/) + legacy /?event= redirect
+Route::get('/', [HomeController::class, 'index'])->name('home');
 
 Route::prefix('shop')->name('shop.')->group(function (): void {
     Route::get('/', [ShopController::class, 'index'])->name('index');

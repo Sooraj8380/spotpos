@@ -274,17 +274,23 @@ class SilentPrintFlowTest extends TestCase
         $topSection = strstr($escPos, 'ORDER TOKEN', true);
         $this->assertIsString($topSection);
         $logoPos = strpos($topSection, "\x1D\x76\x30\x00\x1E\x00");
-        $shopNamePos = strpos($topSection, "\x1D!\x11\x1BE\x01MY BREW HOUSE\x1BE\x00\x1D!\x00");
         $this->assertNotFalse($logoPos);
-        $this->assertNotFalse($shopNamePos);
-        $this->assertLessThan($shopNamePos, $logoPos);
+        $this->assertStringNotContainsString('MY BREW HOUSE', $topSection);
         $this->assertStringNotContainsString('BENGALURU COFFEE POP-UP', $topSection);
         $this->assertStringNotContainsString('EVT-HDR01', $topSection);
         $this->assertStringNotContainsString('REPRINT', $escPos);
 
+        $expectedDateTime = $token->issued_at->format('d M Y, h:i A');
+        $highlightedDateEscPos = "\x1D!\x01\x1BE\x01{$expectedDateTime}\x1BE\x00\x1D!\x00";
+
         $afterToken = strstr($escPos, 'ORDER TOKEN');
         $this->assertIsString($afterToken);
         $this->assertStringContainsString('TKN-001', $afterToken);
+        $this->assertStringContainsString($highlightedDateEscPos, $afterToken);
+        $this->assertStringContainsString("TKN-001\x1BE\x00\x1D!\x00\n\n{$highlightedDateEscPos}", $afterToken);
+        $this->assertLessThan(strpos($afterToken, $highlightedDateEscPos), strpos($afterToken, 'TKN-001'));
+        $this->assertLessThan(strpos($afterToken, 'Bengaluru Coffee Pop-up'), strpos($afterToken, $highlightedDateEscPos));
+        $this->assertStringNotContainsString('Date     :', $afterToken);
         $this->assertStringContainsString('Bengaluru Coffee Pop-up', $afterToken);
         $this->assertStringContainsString('ORD-20261214-0001', $afterToken);
         $this->assertStringContainsString(str_repeat('-', 48), $afterToken);
@@ -297,6 +303,16 @@ class SilentPrintFlowTest extends TestCase
         $this->assertMatchesRegularExpression('/Total Paid:\s+INR 105\.00/', $afterToken);
         $this->assertStringContainsString("Please collect your order at the counter as per\nyour token number.", $afterToken);
 
+        $thanksPos = strpos($afterToken, 'Thank you for your order!');
+        $this->assertNotFalse($thanksPos);
+        $afterThanks = substr($afterToken, $thanksPos);
+        $this->assertStringContainsString("\x1D\x76\x30\x00\x1E\x00", $afterThanks);
+        $escPosBrandingPos = strpos($afterThanks, "\x1D\x76\x30\x00\x1E\x00");
+        $escPosQuotePos = strpos($afterThanks, "A Visionary Mind.\nAn Innovative Approach.\nA Lasting Impact.");
+        $this->assertNotFalse($escPosBrandingPos);
+        $this->assertNotFalse($escPosQuotePos);
+        $this->assertLessThan($escPosQuotePos, $escPosBrandingPos);
+
         $htmlRes = $this->actingAs($admin)->get(route('admin.tokens.receipt', ['token' => $token, 'reprint' => 1]));
         $htmlRes->assertOk();
         $html = $htmlRes->getContent();
@@ -305,16 +321,25 @@ class SilentPrintFlowTest extends TestCase
         $htmlHeader = strstr($html, '<div class="center token-label">ORDER TOKEN</div>', true);
         $this->assertIsString($htmlHeader);
         $htmlLogoPos = strpos($htmlHeader, 'class="shop-logo"');
-        $htmlShopPos = strpos($htmlHeader, '<div class="center shop-name">MY BREW HOUSE</div>');
         $this->assertNotFalse($htmlLogoPos);
-        $this->assertNotFalse($htmlShopPos);
-        $this->assertLessThan($htmlShopPos, $htmlLogoPos);
+        $this->assertStringNotContainsString('MY BREW HOUSE', $htmlHeader);
+        $this->assertStringNotContainsString('class="center shop-name"', $htmlHeader);
         $this->assertStringContainsString('src="data:image/png;base64,', $htmlHeader);
         $this->assertStringNotContainsString('BENGALURU COFFEE POP-UP', $htmlHeader);
         $this->assertStringNotContainsString('EVT-HDR01', $htmlHeader);
-        $this->assertStringContainsString('font-size: 20px;', $htmlHeader);
+        $this->assertStringContainsString('margin: 8px 0 4px;', $html);
         $this->assertStringNotContainsString('REPRINT', $html);
         $this->assertStringContainsString('TKN-001', $html);
+        $this->assertStringContainsString('<span class="token-datetime">' . $expectedDateTime . '</span>', $html);
+        $this->assertLessThan(
+            strpos($html, '<span class="token-datetime">' . $expectedDateTime . '</span>'),
+            strpos($html, '<div class="token-box">TKN-001</div>')
+        );
+        $this->assertLessThan(
+            strpos($html, '<table class="meta-table">'),
+            strpos($html, '<span class="token-datetime">' . $expectedDateTime . '</span>')
+        );
+        $this->assertStringNotContainsString('<td class="meta-label">Date</td>', $html);
         $this->assertStringContainsString('Bengaluru Coffee Pop-up', $html);
         $this->assertStringContainsString('<th class="price-col">PRICE</th>', $html);
         $this->assertStringContainsString('<td class="price-col">100.00</td>', $html);
@@ -325,6 +350,18 @@ class SilentPrintFlowTest extends TestCase
         $this->assertStringContainsString('<td class="right">5.00</td>', $html);
         $this->assertStringContainsString('<div class="footer-msg">Please collect your order at the counter as per your token number.</div>', $html);
 
+        $htmlThanksPos = strpos($html, '<div class="footer-thanks">Thank you for your order!</div>');
+        $htmlBrandingPos = strpos($html, 'class="footer-branding-img"');
+        $htmlQuotePos = strpos($html, 'class="footer-quote"');
+        $this->assertNotFalse($htmlThanksPos);
+        $this->assertNotFalse($htmlBrandingPos);
+        $this->assertNotFalse($htmlQuotePos);
+        $this->assertLessThan($htmlBrandingPos, $htmlThanksPos);
+        $this->assertLessThan($htmlQuotePos, $htmlBrandingPos);
+        $this->assertStringContainsString('<div>A Visionary Mind.</div>', $html);
+        $this->assertStringContainsString('<div>An Innovative Approach.</div>', $html);
+        $this->assertStringContainsString('<div>A Lasting Impact.</div>', $html);
+
         $showJsonRes = $this->actingAs($admin)->getJson(route('admin.tokens.show', $token));
         $showJsonRes->assertOk()
             ->assertJsonPath('order.subtotal', '100.00')
@@ -333,11 +370,23 @@ class SilentPrintFlowTest extends TestCase
             ->assertJsonPath('order.items.0.line_subtotal', '100.00')
             ->assertJsonPath('order.items.0.line_total', '105.00');
         $this->assertStringStartsWith('data:image/png;base64,', (string) $showJsonRes->json('logo_url'));
+        $this->assertStringStartsWith('data:image/png;base64,', (string) $showJsonRes->json('branding_image_url'));
 
         // Verify 58mm roll scales raster logo down cleanly to 176px (22 bytes/row) and uses full symmetric width (32 cols)
         $event->update(['printer_paper_width' => 58]);
         $escPos58 = $printerService->buildEscPosTokenReceipt($order->fresh('event'), $token, false);
         $this->assertStringContainsString("\x1D\x76\x30\x00\x16\x00", $escPos58);
+        $thanksPos58 = strpos($escPos58, 'Thank you for your order!');
+        $this->assertNotFalse($thanksPos58);
+        $afterThanks58 = substr($escPos58, $thanksPos58);
+        $this->assertStringContainsString("\x1D\x76\x30\x00\x16\x00", $afterThanks58);
+        $escPosBrandingPos58 = strpos($afterThanks58, "\x1D\x76\x30\x00\x16\x00");
+        $escPosQuotePos58 = strpos($afterThanks58, "A Visionary Mind.\nAn Innovative Approach.\nA Lasting Impact.");
+        $this->assertNotFalse($escPosBrandingPos58);
+        $this->assertNotFalse($escPosQuotePos58);
+        $this->assertLessThan($escPosQuotePos58, $escPosBrandingPos58);
+        $this->assertStringContainsString($highlightedDateEscPos, $escPos58);
+        $this->assertStringNotContainsString('Date     :', $escPos58);
         $this->assertStringContainsString(str_repeat('-', 32), $escPos58);
         $this->assertStringNotContainsString(str_repeat('-', 33), $escPos58);
         $this->assertMatchesRegularExpression('/Filter Coffee\s+x1\s+100\.00/', $escPos58);
@@ -425,14 +474,18 @@ class SilentPrintFlowTest extends TestCase
         $this->assertFalse($printerService->shouldPrintTokenLogo());
 
         $escPosDisabled = $printerService->buildEscPosTokenReceipt($order, $token, false);
-        $this->assertStringNotContainsString("\x1D\x76\x30\x00", $escPosDisabled);
+        $disabledHeader = strstr($escPosDisabled, 'ORDER TOKEN', true);
+        $this->assertIsString($disabledHeader);
+        $this->assertStringNotContainsString("\x1D\x76\x30\x00", $disabledHeader);
 
         $htmlDisabled = $this->actingAs($admin)->get(route('admin.tokens.receipt', $token));
         $htmlDisabled->assertOk();
         $this->assertStringNotContainsString('class="shop-logo"', (string) $htmlDisabled->getContent());
+        $this->assertStringContainsString('class="footer-branding-img"', (string) $htmlDisabled->getContent());
 
         $jsonDisabled = $this->actingAs($admin)->getJson(route('admin.tokens.show', $token));
         $jsonDisabled->assertOk()->assertJsonPath('logo_url', null);
+        $this->assertStringStartsWith('data:image/png;base64,', (string) $jsonDisabled->json('branding_image_url'));
 
         // Re-enable logo printing via Settings
         $enableRes = $this->actingAs($admin)->put(route('admin.settings.update'), [
@@ -449,7 +502,9 @@ class SilentPrintFlowTest extends TestCase
 
         $this->assertTrue($printerService->shouldPrintTokenLogo());
         $escPosEnabled = $printerService->buildEscPosTokenReceipt($order, $token, false);
-        $this->assertStringContainsString("\x1D\x76\x30\x00", $escPosEnabled);
+        $enabledHeader = strstr($escPosEnabled, 'ORDER TOKEN', true);
+        $this->assertIsString($enabledHeader);
+        $this->assertStringContainsString("\x1D\x76\x30\x00", $enabledHeader);
     }
 
     public function test_token_receipt_shows_discounted_pre_gst_item_prices_and_subtotal_gst_total_without_discount_row(): void

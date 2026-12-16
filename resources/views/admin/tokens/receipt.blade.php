@@ -10,6 +10,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Token Ticket - {{ $token->token_number }}</title>
+    @if (! empty($appFaviconUrl))
+        <link rel="icon" type="image/png" href="{{ $appFaviconUrl }}">
+    @endif
     <style>
         @page {
             size: {{ $paperWidth }}mm auto;
@@ -87,13 +90,6 @@
             object-fit: contain;
         }
 
-        .shop-name {
-            font-size: {{ $paperWidth === 58 ? '17px' : '20px' }};
-            font-weight: 700;
-            line-height: 1.25;
-            margin-bottom: 2px;
-        }
-
         .divider {
             border-top: 1px dashed #000;
             margin: 6px 0;
@@ -107,7 +103,7 @@
         }
 
         .token-box {
-            padding: 2px 0 4px;
+            padding: 2px 0;
             margin: 0;
             text-align: center;
             font-size: {{ $paperWidth === 58 ? '24px' : '28px' }};
@@ -115,6 +111,20 @@
             line-height: 1.1;
             letter-spacing: 0.5px;
             word-break: break-word;
+        }
+
+        .token-datetime-wrap {
+            text-align: center;
+            margin: 8px 0 4px;
+        }
+
+        .token-datetime {
+            display: inline-block;
+            color: #000;
+            font-size: {{ $paperWidth === 58 ? '13px' : '16px' }};
+            font-weight: 700;
+            line-height: 1.25;
+            letter-spacing: {{ $paperWidth === 58 ? '0' : '0.2px' }};
         }
 
         table {
@@ -209,7 +219,29 @@
             font-size: {{ $paperWidth === 58 ? '10.5px' : '11.5px' }};
             font-weight: 700;
             margin-top: 2px;
-            padding-bottom: 2mm;
+            padding-bottom: 1mm;
+        }
+
+        .footer-branding-wrap {
+            text-align: center;
+            margin: 6px 0 0;
+        }
+
+        .footer-branding-img {
+            display: block;
+            width: {{ $paperWidth === 58 ? '24mm' : '30mm' }};
+            max-width: 100%;
+            height: auto;
+            margin: 0 auto;
+            object-fit: contain;
+        }
+
+        .footer-quote {
+            text-align: center;
+            font-size: {{ $paperWidth === 58 ? '10.5px' : '11.5px' }};
+            font-weight: 400;
+            line-height: 1.35;
+            margin-top: 5px;
         }
 
         @media print {
@@ -249,11 +281,13 @@
                 <img src="{{ $tokenLogoSrc }}" alt="{{ $shopName }} Logo" class="shop-logo">
             </div>
         @endif
-        <div class="center shop-name">{{ strtoupper($shopName) }}</div>
 
         <div class="divider"></div>
         <div class="center token-label">ORDER TOKEN</div>
         <div class="token-box">{{ $token->token_number }}</div>
+        <div class="token-datetime-wrap">
+            <span class="token-datetime">{{ $token->issued_at->format('d M Y, h:i A') }}</span>
+        </div>
         <div class="divider"></div>
 
         <table class="meta-table">
@@ -278,11 +312,6 @@
                 <td class="meta-label">Customer</td>
                 <td class="meta-sep">:</td>
                 <td class="meta-val">{{ $order->customer_name }}</td>
-            </tr>
-            <tr>
-                <td class="meta-label">Date</td>
-                <td class="meta-sep">:</td>
-                <td class="meta-val">{{ $token->issued_at->format('d M Y, h:i A') }}</td>
             </tr>
             <tr>
                 <td class="meta-label">Payment</td>
@@ -347,6 +376,16 @@
         <div class="divider"></div>
         <div class="footer-msg">Please collect your order at the counter as per your token number.</div>
         <div class="footer-thanks">Thank you for your order!</div>
+        @if (! empty($personalBrandingSrc))
+            <div class="center footer-branding-wrap">
+                <img src="{{ $personalBrandingSrc }}" alt="Branding" class="footer-branding-img">
+            </div>
+        @endif
+        <div class="footer-quote">
+            <div>A Visionary Mind.</div>
+            <div>An Innovative Approach.</div>
+            <div>A Lasting Impact.</div>
+        </div>
     </div>
 
     @if (request()->boolean('autoprint'))

@@ -38,11 +38,8 @@ class AppServiceProvider extends ServiceProvider
                 $shopLogoUrl = PublicMedia::url($settings->get('shop_logo'));
                 if ($shopLogoUrl === null) {
                     foreach (['Crocodile_Mascot_Badge_Logo.png', 'Crocodile Mascot Badge Logo.png'] as $logoFile) {
-                        if (is_file(public_path('img/' . $logoFile))) {
-                            $encodedLogo = rawurlencode($logoFile);
-                            $shopLogoUrl = (! app()->runningInConsole() && request())
-                                ? rtrim(request()->getBaseUrl(), '/') . '/img/' . $encodedLogo
-                                : asset('img/' . $encodedLogo);
+                        $shopLogoUrl = $this->resolvePublicImageUrl($logoFile);
+                        if ($shopLogoUrl !== null) {
                             break;
                         }
                     }
@@ -53,6 +50,8 @@ class AppServiceProvider extends ServiceProvider
                 $view->with('currencySymbol', '₹');
                 $view->with('appShopLogoUrl', null);
             }
+
+            $view->with('appFaviconUrl', $this->resolvePublicImageUrl('crocodile_favicon.png', true));
 
             $stallAutoPrintConfig = null;
             $activeStallEvent = null;
@@ -107,5 +106,30 @@ class AppServiceProvider extends ServiceProvider
             $view->with('activeStallEvent', $activeStallEvent);
             $view->with('handlerAssignedEvents', $handlerAssignedEvents);
         });
+    }
+
+    /**
+     * Resolve a file inside public/img to a request-base-aware URL.
+     */
+    private function resolvePublicImageUrl(string $fileName, bool $versioned = false): ?string
+    {
+        $fullPath = public_path('img/' . $fileName);
+        if (! is_file($fullPath)) {
+            return null;
+        }
+
+        $encodedName = rawurlencode($fileName);
+        $url = (! app()->runningInConsole() && request())
+            ? rtrim(request()->getBaseUrl(), '/') . '/img/' . $encodedName
+            : asset('img/' . $encodedName);
+
+        if ($versioned) {
+            $mtime = @filemtime($fullPath);
+            if ($mtime !== false) {
+                $url .= '?v=' . $mtime;
+            }
+        }
+
+        return $url;
     }
 }
