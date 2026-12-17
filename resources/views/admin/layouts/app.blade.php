@@ -13,6 +13,15 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
     <link href="{{ asset('css/admin.css') }}?v={{ filemtime(public_path('css/admin.css')) }}" rel="stylesheet">
     @stack('styles')
+    <script>
+        (function () {
+            try {
+                if (window.innerWidth >= 992 && localStorage.getItem('spotpos_sidebar_collapsed') === '1') {
+                    document.documentElement.classList.add('sidebar-collapsed');
+                }
+            } catch (e) {}
+        })();
+    </script>
 </head>
 <body>
 <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
@@ -30,11 +39,20 @@
                     <i class="bi bi-qr-code-scan"></i>
                 </div>
             @endif
-            <div class="overflow-hidden">
+            <div class="overflow-hidden sidebar-brand-text">
                 <div class="fw-bold text-truncate" style="font-size: 0.96rem;">{{ $appShopName ?? 'SpotPOS Admin' }}</div>
                 <div class="text-secondary text-truncate" style="font-size: 0.72rem;">QR Ordering Console</div>
             </div>
         </a>
+
+        <button type="button"
+                class="sidebar-collapse-btn d-none d-lg-inline-flex"
+                id="sidebarCollapseBtn"
+                aria-label="Toggle sidebar"
+                aria-expanded="true"
+                title="Collapse sidebar">
+            <i class="bi bi-chevron-double-left"></i>
+        </button>
 
         <nav class="sidebar-nav">
             @php($navUser = auth()->user())

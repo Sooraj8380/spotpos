@@ -23,6 +23,82 @@ document.addEventListener('DOMContentLoaded', function () {
 
     backdrop?.addEventListener('click', closeSidebar);
 
+    // Desktop sidebar collapse toggle (icon-only mode)
+    const collapseBtn = document.getElementById('sidebarCollapseBtn');
+    const SIDEBAR_STORAGE_KEY = 'spotpos_sidebar_collapsed';
+    const sidebarLinks = sidebar ? Array.from(sidebar.querySelectorAll('.sidebar-link')) : [];
+    const sidebarTooltips = new Map();
+
+    function syncSidebarTooltips() {
+        const isDesktop = window.innerWidth >= 992;
+        const isCollapsed = isDesktop && document.documentElement.classList.contains('sidebar-collapsed');
+
+        sidebarLinks.forEach(function (link) {
+            const existing = sidebarTooltips.get(link);
+            if (isCollapsed) {
+                if (!existing && typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+                    const label = link.querySelector('span')?.textContent?.trim();
+                    if (label) {
+                        const tooltip = new bootstrap.Tooltip(link, {
+                            title: label,
+                            placement: 'right',
+                            trigger: 'hover focus',
+                            container: 'body',
+                        });
+                        sidebarTooltips.set(link, tooltip);
+                    }
+                }
+            } else if (existing) {
+                existing.dispose();
+                sidebarTooltips.delete(link);
+            }
+        });
+    }
+
+    function applyCollapsedState(collapsed, persist) {
+        const isDesktop = window.innerWidth >= 992;
+        const shouldCollapse = Boolean(collapsed) && isDesktop;
+        document.documentElement.classList.toggle('sidebar-collapsed', shouldCollapse);
+
+        if (collapseBtn) {
+            collapseBtn.setAttribute('aria-expanded', shouldCollapse ? 'false' : 'true');
+            collapseBtn.setAttribute('title', shouldCollapse ? 'Expand sidebar' : 'Collapse sidebar');
+            collapseBtn.setAttribute('aria-label', shouldCollapse ? 'Expand sidebar' : 'Collapse sidebar');
+        }
+
+        if (persist) {
+            try {
+                localStorage.setItem(SIDEBAR_STORAGE_KEY, collapsed ? '1' : '0');
+            } catch (e) {}
+        }
+
+        syncSidebarTooltips();
+    }
+
+    if (collapseBtn) {
+        let initialCollapsed = false;
+        try {
+            initialCollapsed = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+        } catch (e) {}
+        applyCollapsedState(initialCollapsed, false);
+
+        collapseBtn.addEventListener('click', function () {
+            const nextCollapsed = !document.documentElement.classList.contains('sidebar-collapsed');
+            applyCollapsedState(nextCollapsed, true);
+            window.setTimeout(function () {
+                window.dispatchEvent(new Event('resize'));
+            }, 240);
+        });
+
+        window.addEventListener('resize', function () {
+            let savedCollapsed = false;
+            try {
+                savedCollapsed = localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+            } catch (e) {}
+            applyCollapsedState(savedCollapsed, false);
+        });
+    }
+
     // Initialize Bootstrap toasts
     document.querySelectorAll('.toast').forEach(function (toastEl) {
         const toast = new bootstrap.Toast(toastEl, { delay: 4500 });
