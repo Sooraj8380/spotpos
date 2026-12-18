@@ -142,6 +142,11 @@
                             >
                             <label class="form-check-label small fw-medium" for="event_is_active">Event is Active (accepting QR orders)</label>
                         </div>
+                        @if ($event->exists && $event->is_active)
+                            <div class="form-text mt-1">
+                                Turning this off closes the event, moves its active stall handler assignments to history, and deactivates handlers with no other active events.
+                            </div>
+                        @endif
                     </div>
 
                     <div class="col-12 pt-2 border-top">

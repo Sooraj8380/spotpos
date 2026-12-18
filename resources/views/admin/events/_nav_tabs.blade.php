@@ -27,12 +27,14 @@
         <i class="bi bi-credit-card-2-front me-1"></i> Payments
         <span class="badge {{ $activeTab === 'payments' ? 'bg-white text-primary' : 'bg-primary-subtle text-primary' }} ms-1">{{ number_format($counts['payments']) }}</span>
     </a>
-    <a href="{{ route('admin.events.order-analytics', $event) }}"
-       class="btn btn-sm {{ $activeTab === 'order-analytics' ? 'btn-primary' : 'btn-outline-primary' }}">
-        <i class="bi bi-bar-chart-line me-1"></i> Order Analytics
-    </a>
-    <a href="{{ route('admin.events.sales-analytics', $event) }}"
-       class="btn btn-sm {{ $activeTab === 'sales-analytics' ? 'btn-primary' : 'btn-outline-primary' }}">
-        <i class="bi bi-graph-up-arrow me-1"></i> Sales Analytics
-    </a>
+    @if (auth()->user()?->isStrictSuperAdmin())
+        <a href="{{ route('admin.events.order-analytics', $event) }}"
+           class="btn btn-sm {{ $activeTab === 'order-analytics' ? 'btn-primary' : 'btn-outline-primary' }}">
+            <i class="bi bi-bar-chart-line me-1"></i> Order Analytics
+        </a>
+        <a href="{{ route('admin.events.sales-analytics', $event) }}"
+           class="btn btn-sm {{ $activeTab === 'sales-analytics' ? 'btn-primary' : 'btn-outline-primary' }}">
+            <i class="bi bi-graph-up-arrow me-1"></i> Sales Analytics
+        </a>
+    @endif
 </div>

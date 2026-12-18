@@ -281,7 +281,9 @@
             <div class="saas-card h-100">
                 <div class="saas-card-header">
                     <h3 class="h6 fw-bold mb-0">Highest-Selling Products</h3>
-                    <a href="{{ route('admin.analytics.sales', ['event_id' => $currentEvent->id]) }}" class="small text-decoration-none fw-medium">Sales Report</a>
+                    @if (auth()->user()?->isStrictSuperAdmin())
+                        <a href="{{ route('admin.analytics.sales', ['event_id' => $currentEvent->id]) }}" class="small text-decoration-none fw-medium">Sales Report</a>
+                    @endif
                 </div>
                 <div class="table-responsive">
                     <table class="table table-hover mb-0">

@@ -57,6 +57,7 @@
         <nav class="sidebar-nav">
             @php($navUser = auth()->user())
             @php($isSuperNav = $navUser && $navUser->isSuperAdmin())
+            @php($isStrictSuperNav = $navUser && $navUser->isStrictSuperAdmin())
 
             <div class="sidebar-section-label">Operations</div>
             @if ($isSuperNav)
@@ -102,24 +103,28 @@
                 <span>Payments</span>
             </a>
 
-            <div class="sidebar-section-label mt-3">Analytics &amp; System</div>
-            <a href="{{ route('admin.analytics.orders') }}" class="sidebar-link {{ request()->routeIs('admin.analytics.orders') ? 'active' : '' }}">
-                <i class="bi bi-bar-chart-line-fill"></i>
-                <span>Order Analytics</span>
-            </a>
-            <a href="{{ route('admin.analytics.sales') }}" class="sidebar-link {{ request()->routeIs('admin.analytics.sales') ? 'active' : '' }}">
-                <i class="bi bi-graph-up-arrow"></i>
-                <span>Sales Analytics</span>
-            </a>
-            @if ($isSuperNav)
-                <a href="{{ route('admin.users.index') }}" class="sidebar-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
-                    <i class="bi bi-people-fill"></i>
-                    <span>Stall Handlers</span>
-                </a>
-                <a href="{{ route('admin.settings.index') }}" class="sidebar-link {{ request()->routeIs('admin.settings.*') ? 'active' : '' }}">
-                    <i class="bi bi-gear-fill"></i>
-                    <span>Settings</span>
-                </a>
+            @if ($isStrictSuperNav || $isSuperNav)
+                <div class="sidebar-section-label mt-3">{{ $isStrictSuperNav ? 'Analytics & System' : 'System' }}</div>
+                @if ($isStrictSuperNav)
+                    <a href="{{ route('admin.analytics.orders') }}" class="sidebar-link {{ request()->routeIs('admin.analytics.orders') ? 'active' : '' }}">
+                        <i class="bi bi-bar-chart-line-fill"></i>
+                        <span>Order Analytics</span>
+                    </a>
+                    <a href="{{ route('admin.analytics.sales') }}" class="sidebar-link {{ request()->routeIs('admin.analytics.sales') ? 'active' : '' }}">
+                        <i class="bi bi-graph-up-arrow"></i>
+                        <span>Sales Analytics</span>
+                    </a>
+                @endif
+                @if ($isSuperNav)
+                    <a href="{{ route('admin.users.index') }}" class="sidebar-link {{ request()->routeIs('admin.users.*') ? 'active' : '' }}">
+                        <i class="bi bi-people-fill"></i>
+                        <span>Stall Handlers</span>
+                    </a>
+                    <a href="{{ route('admin.settings.index') }}" class="sidebar-link {{ request()->routeIs('admin.settings.*') ? 'active' : '' }}">
+                        <i class="bi bi-gear-fill"></i>
+                        <span>Settings</span>
+                    </a>
+                @endif
             @endif
 
             @if ($navUser && $navUser->isStallHandler())
@@ -265,18 +270,18 @@
 
 <!-- Confirmation Modal -->
 <div class="modal fade" id="confirmActionModal" tabindex="-1" aria-labelledby="confirmActionModalTitle" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" style="max-width: 400px;">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header border-bottom-0 pb-1">
-                <h5 class="modal-title h6 fw-bold" id="confirmActionModalTitle">Confirm Delete</h5>
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 480px;">
+        <div class="modal-content border-0 shadow-lg rounded-3">
+            <div class="modal-header border-bottom-0 px-4 pt-4 pb-2">
+                <h5 class="modal-title fs-5 fw-bold" id="confirmActionModalTitle">Confirm Delete</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body pt-1 pb-3">
-                <p class="mb-0 text-secondary small" id="confirmActionModalMessage">Are you sure you want to proceed?</p>
+            <div class="modal-body px-4 pt-1 pb-3">
+                <p class="mb-0 text-secondary" style="font-size: 0.95rem; line-height: 1.55;" id="confirmActionModalMessage">Are you sure you want to proceed?</p>
             </div>
-            <div class="modal-footer border-top-0 pt-0">
-                <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-sm btn-danger" id="confirmActionModalSubmit">Delete</button>
+            <div class="modal-footer border-top-0 px-4 pb-4 pt-2 gap-2">
+                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-danger px-4" id="confirmActionModalSubmit">Delete</button>
             </div>
         </div>
     </div>

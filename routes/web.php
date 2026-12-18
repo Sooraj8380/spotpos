@@ -85,10 +85,12 @@ Route::prefix('admin')->middleware('prevent.back')->group(function (): void {
         Route::get('/payments/{payment}', [PaymentController::class, 'show'])->name('payments.show');
         Route::post('/payments/{payment}/sync', [PaymentController::class, 'syncFromGateway'])->name('payments.sync');
 
-        // Analytics (Event-scoped for Stall Handlers)
-        Route::get('/analytics/orders', [OrderAnalyticsController::class, 'index'])->name('analytics.orders');
-        Route::get('/analytics/sales', [SalesAnalyticsController::class, 'index'])->name('analytics.sales');
-        Route::get('/analytics/sales/export', [SalesAnalyticsController::class, 'export'])->name('analytics.sales.export');
+        // Analytics (Super Admin Only)
+        Route::middleware('strict_super_admin')->group(function (): void {
+            Route::get('/analytics/orders', [OrderAnalyticsController::class, 'index'])->name('analytics.orders');
+            Route::get('/analytics/sales', [SalesAnalyticsController::class, 'index'])->name('analytics.sales');
+            Route::get('/analytics/sales/export', [SalesAnalyticsController::class, 'export'])->name('analytics.sales.export');
+        });
 
         // Super Admin Only Routes (Products, Events, Stall Handlers/Users, Refunds, Settings)
         Route::middleware('super_admin')->group(function (): void {
@@ -102,8 +104,10 @@ Route::prefix('admin')->middleware('prevent.back')->group(function (): void {
             Route::get('/events/{event}/orders', [EventController::class, 'orders'])->name('events.orders');
             Route::get('/events/{event}/tokens', [EventController::class, 'tokens'])->name('events.tokens');
             Route::get('/events/{event}/payments', [EventController::class, 'payments'])->name('events.payments');
-            Route::get('/events/{event}/order-analytics', [EventController::class, 'orderAnalytics'])->name('events.order-analytics');
-            Route::get('/events/{event}/sales-analytics', [EventController::class, 'salesAnalytics'])->name('events.sales-analytics');
+            Route::middleware('strict_super_admin')->group(function (): void {
+                Route::get('/events/{event}/order-analytics', [EventController::class, 'orderAnalytics'])->name('events.order-analytics');
+                Route::get('/events/{event}/sales-analytics', [EventController::class, 'salesAnalytics'])->name('events.sales-analytics');
+            });
             Route::get('/events/{event}/qr/download', [EventController::class, 'downloadQr'])->name('events.qr.download');
             Route::resource('/events', EventController::class);
 

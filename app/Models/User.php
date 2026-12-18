@@ -121,6 +121,11 @@ class User extends Authenticatable
         return $this->is_active && ($this->is_admin || in_array($this->role, [self::ROLE_ADMIN, self::ROLE_MANAGER], true));
     }
 
+    public function isStrictSuperAdmin(): bool
+    {
+        return $this->is_active && ($this->is_admin || $this->role === self::ROLE_ADMIN);
+    }
+
     public function isStallHandler(): bool
     {
         return $this->is_active && ! $this->isSuperAdmin() && $this->role === self::ROLE_STAFF;

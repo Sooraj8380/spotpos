@@ -110,7 +110,7 @@
                                     method="POST"
                                     action="{{ route('admin.events.toggle-active', $event) }}"
                                     class="d-inline"
-                                    data-confirm="{{ $event->is_active ? "End / close event '{$event->name}'? Customers will no longer be able to place new QR orders." : "Reopen event '{$event->name}'? Customers will be able to place QR orders again." }}"
+                                    data-confirm="{{ $event->is_active ? "End / close event '{$event->name}'? Customers will no longer be able to place new QR orders, current handler assignments will be moved to history, and handlers with no other active events will be deactivated." : "Reopen event '{$event->name}'? Customers will be able to place QR orders again." }}"
                                     data-confirm-title="{{ $event->is_active ? 'End / Close Event' : 'Reopen Event' }}"
                                     data-confirm-btn="{{ $event->is_active ? 'End Event' : 'Reopen' }}"
                                     data-confirm-btn-class="{{ $event->is_active ? 'btn-warning' : 'btn-success' }}"

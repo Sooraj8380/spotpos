@@ -16,7 +16,7 @@
         ],
         \App\Models\User::ROLE_MANAGER => [
             'title' => 'Operations Manager',
-            'desc' => 'Global access across all events, orders, tokens, payments, and analytics.',
+            'desc' => 'Global access across all events, orders, tokens, and payments.',
             'icon' => 'bi-briefcase-fill',
             'iconClass' => '',
             'badgeStyle' => 'background:#e0f2fe; color:#0369a1;',

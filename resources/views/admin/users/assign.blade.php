@@ -71,6 +71,13 @@
             <span class="badge-soft badge-soft-primary" id="selectedEventsCountBadge">No stall selected</span>
         </div>
 
+        @if (! $user->is_active)
+            <div class="px-3 py-2 border-bottom bg-warning-subtle bg-opacity-25 text-dark small d-flex align-items-center gap-2">
+                <i class="bi bi-info-circle-fill text-warning"></i>
+                <span>This stall handler account is currently <strong>Inactive</strong>. Assigning at least one active event will automatically reactivate their account.</span>
+            </div>
+        @endif
+
         <!-- Search, Status Filter & Clear Bar -->
         <div class="saas-card-body border-bottom py-2 px-3 bg-light bg-opacity-50">
             <div class="d-flex flex-nowrap align-items-center gap-2">

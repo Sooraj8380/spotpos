@@ -66,6 +66,7 @@ class Kernel extends HttpKernel
         'verified' => \Illuminate\Auth\Middleware\EnsureEmailIsVerified::class,
         'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
         'super_admin' => \App\Http\Middleware\EnsureSuperAdmin::class,
+        'strict_super_admin' => \App\Http\Middleware\EnsureStrictSuperAdmin::class,
         'prevent.back' => \App\Http\Middleware\PreventBackHistory::class,
     ];
 }

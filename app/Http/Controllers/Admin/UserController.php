@@ -215,17 +215,40 @@ class UserController extends Controller
             'event_ids.*' => ['integer', 'exists:events,id'],
         ]);
 
-        DB::transaction(function () use ($user, $validated): void {
-            $this->syncAssignedEvents($user, $validated['event_ids'] ?? []);
+        $targetEventIds = array_values(array_unique(array_filter(
+            array_map('intval', $validated['event_ids'] ?? []),
+            fn (int $id): bool => $id > 0
+        )));
+
+        $reactivated = false;
+
+        DB::transaction(function () use ($user, $targetEventIds, &$reactivated): void {
+            $this->syncAssignedEvents($user, $targetEventIds);
+
+            if ($user->role === User::ROLE_STAFF && ! $user->is_active && $targetEventIds !== []) {
+                $hasActiveEvent = Event::query()
+                    ->whereIn('id', $targetEventIds)
+                    ->where('is_active', true)
+                    ->exists();
+
+                if ($hasActiveEvent) {
+                    $user->update(['is_active' => true]);
+                    $reactivated = true;
+                }
+            }
         });
+
+        $successMessage = $reactivated
+            ? "Stall assignments updated for '{$user->name}' and their account has been reactivated."
+            : "Stall assignments updated for '{$user->name}'.";
 
         if ($request->input('_redirect_to') === 'show') {
             return redirect()->route('admin.users.show', $user)
-                ->with('success', "Stall assignments updated for '{$user->name}'.");
+                ->with('success', $successMessage);
         }
 
         return redirect()->route('admin.users.index')
-            ->with('success', "Stall assignments updated for '{$user->name}'.");
+            ->with('success', $successMessage);
     }
 
     public function toggleActive(User $user): RedirectResponse

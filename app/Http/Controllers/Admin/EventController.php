@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\Token;
 use App\Services\AnalyticsService;
+use App\Services\EventLifecycleService;
 use App\Services\EventQrCodeService;
 use App\Services\ThermalPrinterService;
 use Illuminate\Http\RedirectResponse;
@@ -25,7 +26,8 @@ class EventController extends Controller
     public function __construct(
         private readonly EventQrCodeService $qrCodeService,
         private readonly AnalyticsService $analytics,
-        private readonly ThermalPrinterService $printerService
+        private readonly ThermalPrinterService $printerService,
+        private readonly EventLifecycleService $eventLifecycle
     ) {
     }
 
@@ -197,10 +199,14 @@ class EventController extends Controller
     {
         $validated = $request->validated();
         $isActive = (bool) ($validated['is_active'] ?? true);
+        $wasActive = (bool) $event->is_active;
         $productIds = array_values(array_unique(array_map('intval', $validated['product_ids'] ?? [])));
         $submittedStatuses = $validated['product_stock_statuses'] ?? [];
+        $closureResult = ['unassigned_count' => 0, 'deactivated_user_ids' => []];
 
-        DB::transaction(function () use ($event, $validated, $isActive, $productIds, $submittedStatuses): void {
+        DB::transaction(function () use ($event, $validated, $isActive, $wasActive, $productIds, $submittedStatuses, &$closureResult): void {
+            $closedAt = $isActive ? null : ($event->ended_at ?? now());
+
             $event->update([
                 'token_prefix' => $validated['token_prefix'] ?? null,
                 'name' => $validated['name'],
@@ -215,8 +221,12 @@ class EventController extends Controller
                 'printer_port' => (int) ($validated['printer_port'] ?? 9100),
                 'printer_paper_width' => (int) ($validated['printer_paper_width'] ?? 80),
                 'printer_auto_print' => (bool) ($validated['printer_auto_print'] ?? true),
-                'ended_at' => $isActive ? null : ($event->ended_at ?? now()),
+                'ended_at' => $closedAt,
             ]);
+
+            if ($wasActive && ! $isActive) {
+                $closureResult = $this->eventLifecycle->closeAssignedHandlers($event, $closedAt);
+            }
 
             $existingStatuses = $event->products()
                 ->pluck('event_product.stock_status', 'products.id')
@@ -242,13 +252,16 @@ class EventController extends Controller
 
         $this->ensureQrExists($event);
 
+        $successMessage = "Event '{$event->name}' updated successfully."
+            . $this->eventLifecycle->formatClosureSummary($closureResult);
+
         if ($request->input('_redirect_to') === 'show') {
             return redirect()->route('admin.events.show', $event)
-                ->with('success', "Event '{$event->name}' updated successfully.");
+                ->with('success', $successMessage);
         }
 
         return redirect()->route('admin.events.index')
-            ->with('success', "Event '{$event->name}' updated successfully.");
+            ->with('success', $successMessage);
     }
 
     public function toggleProductStock(Event $event, Product $product): RedirectResponse
@@ -273,18 +286,27 @@ class EventController extends Controller
     public function toggleActive(Event $event): RedirectResponse
     {
         $nextActive = ! $event->is_active;
+        $closureResult = ['unassigned_count' => 0, 'deactivated_user_ids' => []];
 
-        $event->update([
-            'is_active' => $nextActive,
-            'ended_at' => $nextActive ? null : now(),
-        ]);
+        DB::transaction(function () use ($event, $nextActive, &$closureResult): void {
+            $closedAt = $nextActive ? null : now();
 
-        return back()->with(
-            'success',
-            $nextActive
-                ? "Event '{$event->name}' reopened and is now accepting QR orders."
-                : "Event '{$event->name}' has been closed/ended. Historical orders and sales remain intact."
-        );
+            $event->update([
+                'is_active' => $nextActive,
+                'ended_at' => $closedAt,
+            ]);
+
+            if (! $nextActive) {
+                $closureResult = $this->eventLifecycle->closeAssignedHandlers($event, $closedAt);
+            }
+        });
+
+        $message = $nextActive
+            ? "Event '{$event->name}' reopened and is now accepting QR orders. Reassign stall handlers if needed."
+            : "Event '{$event->name}' has been closed/ended. Historical orders and sales remain intact."
+                . $this->eventLifecycle->formatClosureSummary($closureResult);
+
+        return back()->with('success', $message);
     }
 
     public function destroy(Event $event): RedirectResponse

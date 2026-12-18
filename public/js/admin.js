@@ -146,7 +146,7 @@ document.addEventListener('DOMContentLoaded', function () {
             confirmTitleEl.textContent = title;
             confirmMessageEl.textContent = msg;
             confirmSubmitBtn.textContent = btnLabel;
-            confirmSubmitBtn.className = 'btn btn-sm ' + btnClass;
+            confirmSubmitBtn.className = 'btn px-4 ' + btnClass;
             pendingConfirmForm = form;
             confirmModal.show();
         });
