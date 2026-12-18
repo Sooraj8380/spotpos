@@ -40,6 +40,36 @@
                     <div class="small text-secondary mt-1">
                         <i class="bi bi-telephone me-1"></i>{{ $order->customer_mobile }}
                     </div>
+                    @if ($order->whatsapp_status || ($order->isPaid() && config('services.msg91.enabled')))
+                        <div class="mt-2 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+                            @if ($order->whatsapp_status === \App\Models\Order::WHATSAPP_STATUS_SENT)
+                                <span class="badge-soft badge-soft-success" title="{{ $order->whatsapp_sent_at?->format('d M Y, h:i A') }}">
+                                    <i class="bi bi-whatsapp me-1"></i>WhatsApp Sent
+                                </span>
+                            @elseif ($order->whatsapp_status === \App\Models\Order::WHATSAPP_STATUS_PENDING)
+                                <span class="badge-soft badge-soft-warning">
+                                    <i class="bi bi-whatsapp me-1"></i>WhatsApp Queued
+                                </span>
+                            @elseif ($order->whatsapp_status === \App\Models\Order::WHATSAPP_STATUS_FAILED)
+                                <span class="badge-soft badge-soft-danger" title="{{ $order->whatsapp_error }}">
+                                    <i class="bi bi-whatsapp me-1"></i>WhatsApp Failed
+                                </span>
+                            @else
+                                <span class="badge-soft badge-soft-secondary">
+                                    <i class="bi bi-whatsapp me-1"></i>WhatsApp Not Sent
+                                </span>
+                            @endif
+
+                            @if ($order->isPaid())
+                                <form method="POST" action="{{ route('admin.orders.resend-whatsapp', $order) }}" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-success py-0 px-2" style="font-size: 0.72rem;">
+                                        {{ $order->whatsapp_status ? 'Resend' : 'Send' }}
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+                    @endif
                 </div>
             </div>
 

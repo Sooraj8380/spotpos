@@ -14,6 +14,7 @@ class Token extends Model
     public const STATUS_ACTIVE = 'active';
     public const STATUS_PREPARING = 'preparing';
     public const STATUS_READY = 'ready';
+    public const STATUS_HOLD = 'hold';
     public const STATUS_COMPLETED = 'completed';
     public const STATUS_CANCELLED = 'cancelled';
 
@@ -21,8 +22,15 @@ class Token extends Model
         self::STATUS_ACTIVE => 'Active',
         self::STATUS_PREPARING => 'Preparing',
         self::STATUS_READY => 'Ready',
+        self::STATUS_HOLD => 'Hold',
         self::STATUS_COMPLETED => 'Completed',
         self::STATUS_CANCELLED => 'Cancelled',
+    ];
+
+    public const PENDING_STATUSES = [
+        self::STATUS_ACTIVE,
+        self::STATUS_PREPARING,
+        self::STATUS_READY,
     ];
 
     protected $fillable = [
@@ -67,9 +75,45 @@ class Token extends Model
             self::STATUS_ACTIVE => 'badge-soft-primary',
             self::STATUS_PREPARING => 'badge-soft-purple',
             self::STATUS_READY => 'badge-soft-teal',
+            self::STATUS_HOLD => 'badge-soft-warning',
             self::STATUS_COMPLETED => 'badge-soft-success',
             self::STATUS_CANCELLED => 'badge-soft-danger',
             default => 'badge-soft-secondary',
+        };
+    }
+
+    public function isDelivered(): bool
+    {
+        return $this->status === self::STATUS_COMPLETED;
+    }
+
+    public function isOnHold(): bool
+    {
+        return $this->status === self::STATUS_HOLD;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === self::STATUS_CANCELLED;
+    }
+
+    public function deliveryStatus(): string
+    {
+        return match ($this->status) {
+            self::STATUS_COMPLETED => 'delivered',
+            self::STATUS_HOLD => 'hold',
+            self::STATUS_CANCELLED => 'cancelled',
+            default => 'pending',
+        };
+    }
+
+    public function deliveryStatusLabel(): string
+    {
+        return match ($this->deliveryStatus()) {
+            'delivered' => 'Delivered',
+            'hold' => 'Hold',
+            'cancelled' => 'Cancelled',
+            default => 'Pending',
         };
     }
 }

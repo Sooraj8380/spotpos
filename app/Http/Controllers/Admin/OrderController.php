@@ -9,6 +9,7 @@ use App\Models\Payment;
 use App\Models\PrinterJob;
 use App\Models\Token;
 use App\Services\ExcelExportService;
+use App\Services\Msg91WhatsAppService;
 use App\Services\PdfExportService;
 use App\Services\SettingService;
 use App\Services\ThermalPrinterService;
@@ -32,7 +33,8 @@ class OrderController extends Controller
         private readonly ThermalPrinterService $printerService,
         private readonly SettingService $settings,
         private readonly ExcelExportService $excelExporter,
-        private readonly PdfExportService $pdfExporter
+        private readonly PdfExportService $pdfExporter,
+        private readonly Msg91WhatsAppService $whatsAppService
     ) {
     }
 
@@ -569,6 +571,28 @@ class OrderController extends Controller
         }
 
         return back()->with('success', "Token {$order->token->token_number} reprinted successfully.");
+    }
+
+    public function resendWhatsApp(Order $order): RedirectResponse
+    {
+        $this->authorizeResourceEvent($order->event_id);
+
+        if (! $order->isPaid()) {
+            return back()->with('error', 'WhatsApp confirmation can only be sent for paid orders.');
+        }
+
+        if (! $this->whatsAppService->isConfigured()) {
+            return back()->with('warning', 'MSG91 WhatsApp integration is not enabled or configured.');
+        }
+
+        $sent = $this->whatsAppService->sendOrderConfirmation($order, $order->token, true);
+        if (! $sent) {
+            $reason = $order->fresh()?->whatsapp_error ?: 'Unable to deliver WhatsApp confirmation.';
+
+            return back()->with('warning', 'WhatsApp send failed: ' . $reason);
+        }
+
+        return back()->with('success', "WhatsApp confirmation sent to {$order->customer_mobile}.");
     }
 
     public function previewReceipt(Order $order): View

@@ -42,6 +42,9 @@
             <div class="col-6 col-md-2 d-flex gap-2">
                 <button type="submit" class="btn btn-sm btn-primary flex-fill">Filter</button>
                 <a href="{{ route('admin.tokens.index') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                <a href="{{ route('admin.tokens.order-management') }}" class="btn btn-sm btn-outline-primary text-nowrap" title="Open Card Order Management" @if (auth()->user()?->isSuperAdmin()) style="display: none;" @endif>
+                    <i class="bi bi-grid-fill"></i>
+                </a>
             </div>
         </form>
     </div>

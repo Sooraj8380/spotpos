@@ -9,10 +9,13 @@ use App\Models\Token;
 use App\Services\SettingService;
 use App\Services\ThermalPrinterService;
 use App\Support\ResolvesEventScope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class TokenController extends Controller
@@ -62,6 +65,29 @@ class TokenController extends Controller
         $isStallHandler = $this->isStallHandler();
 
         return view('admin.tokens.index', compact('tokens', 'events', 'isStallHandler', 'search', 'paymentStatus', 'date', 'eventId'));
+    }
+
+    public function orderManagement(Request $request): View
+    {
+        $payload = $this->buildOrderManagementPayload($request, 'pending');
+        $events = $this->filterEventsForCurrentUser($request);
+        $isStallHandler = $this->isStallHandler();
+
+        return view('admin.tokens.order-management', array_merge($payload, [
+            'events' => $events,
+            'isStallHandler' => $isStallHandler,
+        ]));
+    }
+
+    public function orderManagementFeed(Request $request): JsonResponse
+    {
+        $payload = $this->buildOrderManagementPayload($request, 'all');
+
+        return response()->json([
+            'tokens' => $payload['cards'],
+            'counts' => $payload['counts'],
+            'refreshed_at' => now()->format('h:i:s A'),
+        ]);
     }
 
     public function show(Request $request, Token $token): JsonResponse|RedirectResponse
@@ -129,6 +155,94 @@ class TokenController extends Controller
         return back()->with('success', "Token {$token->token_number} status updated.");
     }
 
+    public function updateDeliveryStatus(Request $request, Token $token): JsonResponse|RedirectResponse
+    {
+        $this->authorizeResourceEvent($token->event_id);
+
+        $validated = $request->validate([
+            'delivery_status' => ['required', Rule::in(['pending', 'hold', 'cancelled', 'delivered'])],
+        ]);
+
+        $targetDelivery = $validated['delivery_status'];
+
+        $updatedToken = DB::transaction(function () use ($token, $targetDelivery): Token {
+            $lockedToken = Token::query()
+                ->with(['order.items', 'event'])
+                ->whereKey($token->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($lockedToken->status === Token::STATUS_CANCELLED) {
+                throw ValidationException::withMessages([
+                    'delivery_status' => 'Cancelled tokens cannot be updated.',
+                ]);
+            }
+
+            if ($lockedToken->status === Token::STATUS_COMPLETED && in_array($targetDelivery, ['hold', 'cancelled'], true)) {
+                throw ValidationException::withMessages([
+                    'delivery_status' => 'Delivered tokens cannot be moved to Hold or Cancelled directly.',
+                ]);
+            }
+
+            $order = $lockedToken->order;
+            if ($order) {
+                $lockedOrder = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+                if (in_array($lockedOrder->order_status, [Order::STATUS_CANCELLED, Order::STATUS_REFUNDED], true)) {
+                    throw ValidationException::withMessages([
+                        'delivery_status' => 'Cancelled or refunded orders cannot be updated.',
+                    ]);
+                }
+
+                if ($targetDelivery === 'delivered') {
+                    if (! $lockedOrder->isPaid()) {
+                        throw ValidationException::withMessages([
+                            'delivery_status' => 'Unpaid orders cannot be marked as Delivered.',
+                        ]);
+                    }
+
+                    $lockedOrder->update([
+                        'order_status' => Order::STATUS_COMPLETED,
+                        'completed_at' => $lockedOrder->completed_at ?? now(),
+                    ]);
+                } elseif ($targetDelivery === 'cancelled') {
+                    $lockedOrder->update([
+                        'order_status' => Order::STATUS_CANCELLED,
+                        'completed_at' => null,
+                    ]);
+                } elseif ($targetDelivery === 'pending' && $lockedOrder->order_status === Order::STATUS_COMPLETED) {
+                    $lockedOrder->update([
+                        'order_status' => Order::STATUS_ORDER_RECEIVED,
+                        'completed_at' => null,
+                    ]);
+                }
+            }
+
+            $nextTokenStatus = match ($targetDelivery) {
+                'delivered' => Token::STATUS_COMPLETED,
+                'hold' => Token::STATUS_HOLD,
+                'cancelled' => Token::STATUS_CANCELLED,
+                default => Token::STATUS_ACTIVE,
+            };
+
+            $lockedToken->update([
+                'status' => $nextTokenStatus,
+            ]);
+
+            return $lockedToken->fresh(['order.items', 'event']);
+        });
+
+        if ($request->expectsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => "Token {$updatedToken->token_number} marked as {$updatedToken->deliveryStatusLabel()}.",
+                'token' => $this->serializeOrderCard($updatedToken),
+            ]);
+        }
+
+        return back()->with('success', "Token {$updatedToken->token_number} marked as {$updatedToken->deliveryStatusLabel()}.");
+    }
+
     public function print(Request $request, Token $token): JsonResponse|RedirectResponse
     {
         $this->authorizeResourceEvent($token->event_id);
@@ -184,5 +298,117 @@ class TokenController extends Controller
             'currencySymbol' => $this->settings->get('currency_symbol', '₹'),
             'printerConfig' => $this->printerService->resolvePrinterConfig($token->order),
         ]);
+    }
+
+    /**
+     * Build filtered token cards and summary counts for the Token Order Management board.
+     *
+     * @return array<string, mixed>
+     */
+    private function buildOrderManagementPayload(Request $request, string $defaultStatus = 'pending'): array
+    {
+        $search = trim((string) $request->query('search', ''));
+        $date = trim((string) $request->query('date', ''));
+        $statusFilter = strtolower(trim((string) $request->query('status', $defaultStatus)));
+        if (! in_array($statusFilter, ['pending', 'hold', 'cancelled', 'delivered', 'all'], true)) {
+            $statusFilter = $defaultStatus;
+        }
+
+        $eventId = $this->resolveEventFilterString($request);
+
+        $baseQuery = Token::query()
+            ->whereHas('order', function (Builder $oq): void {
+                $oq->where('order_status', '!=', Order::STATUS_REFUNDED);
+            })
+            ->when($search !== '', function (Builder $query) use ($search): void {
+                $query->where(function (Builder $sub) use ($search): void {
+                    $sub->where('token_number', 'like', "%{$search}%")
+                        ->orWhereHas('order', function (Builder $q) use ($search): void {
+                            $q->where('order_number', 'like', "%{$search}%")
+                                ->orWhere('customer_name', 'like', "%{$search}%")
+                                ->orWhere('customer_mobile', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->when($date !== '', fn (Builder $q) => $q->whereDate('token_date', $date))
+            ->when($eventId === 'general', fn (Builder $q) => $q->whereNull('event_id'))
+            ->when(ctype_digit($eventId), fn (Builder $q) => $q->where('event_id', (int) $eventId));
+
+        $pendingCount = (clone $baseQuery)->whereIn('status', Token::PENDING_STATUSES)->count();
+        $holdCount = (clone $baseQuery)->where('status', Token::STATUS_HOLD)->count();
+        $cancelledCount = (clone $baseQuery)->where('status', Token::STATUS_CANCELLED)->count();
+        $deliveredCount = (clone $baseQuery)->where('status', Token::STATUS_COMPLETED)->count();
+        $allCount = $pendingCount + $holdCount + $cancelledCount + $deliveredCount;
+
+        $tokens = (clone $baseQuery)
+            ->with(['order.items', 'event'])
+            ->when($statusFilter === 'pending', fn (Builder $q) => $q->whereIn('status', Token::PENDING_STATUSES))
+            ->when($statusFilter === 'hold', fn (Builder $q) => $q->where('status', Token::STATUS_HOLD))
+            ->when($statusFilter === 'cancelled', fn (Builder $q) => $q->where('status', Token::STATUS_CANCELLED))
+            ->when($statusFilter === 'delivered', fn (Builder $q) => $q->where('status', Token::STATUS_COMPLETED))
+            ->orderByRaw(
+                'CASE WHEN status IN (?, ?, ?) THEN 0 WHEN status = ? THEN 1 WHEN status = ? THEN 2 WHEN status = ? THEN 3 ELSE 4 END ASC',
+                [
+                    Token::STATUS_ACTIVE,
+                    Token::STATUS_PREPARING,
+                    Token::STATUS_READY,
+                    Token::STATUS_HOLD,
+                    Token::STATUS_COMPLETED,
+                    Token::STATUS_CANCELLED,
+                ]
+            )
+            ->orderByDesc('issued_at')
+            ->limit(200)
+            ->get();
+
+        $cards = $tokens->map(fn (Token $token): array => $this->serializeOrderCard($token))->values()->all();
+
+        return [
+            'cards' => $cards,
+            'counts' => [
+                'pending' => $pendingCount,
+                'hold' => $holdCount,
+                'cancelled' => $cancelledCount,
+                'delivered' => $deliveredCount,
+                'all' => $allCount,
+            ],
+            'search' => $search,
+            'date' => $date,
+            'statusFilter' => $statusFilter,
+            'eventId' => $eventId,
+        ];
+    }
+
+    /**
+     * Serialize a single token into a card payload for the Order Management view.
+     *
+     * @return array<string, mixed>
+     */
+    private function serializeOrderCard(Token $token): array
+    {
+        $order = $token->order;
+
+        return [
+            'id' => $token->id,
+            'token_number' => $token->token_number,
+            'delivery_status' => $token->deliveryStatus(),
+            'delivery_status_label' => $token->deliveryStatusLabel(),
+            'is_delivered' => $token->isDelivered(),
+            'is_hold' => $token->isOnHold(),
+            'is_cancelled' => $token->isCancelled(),
+            'issued_at' => $token->issued_at?->format('d M Y, h:i A') ?? '',
+            'issued_at_human' => $token->issued_at?->diffForHumans() ?? '',
+            'customer_name' => $order?->customer_name ?: 'Walk-in Customer',
+            'customer_mobile' => $order?->customer_mobile ?: '—',
+            'order_number' => $order?->order_number ?: '—',
+            'event_name' => $token->event?->name ?? 'General',
+            'event_code' => $token->event?->code ?? '',
+            'items' => $order?->items?->map(fn ($item): array => [
+                'name' => $item->product_name,
+                'qty' => (int) $item->quantity,
+            ])->values()->all() ?? [],
+            'update_url' => route('admin.tokens.delivery-status', $token),
+            'show_url' => route('admin.tokens.show', $token),
+        ];
     }
 }

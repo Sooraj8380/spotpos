@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\SendOrderWhatsAppConfirmation;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentLog;
@@ -17,7 +18,8 @@ class RazorpayService
 {
     public function __construct(
         private readonly TokenGenerationService $tokenService,
-        private readonly ThermalPrinterService $printerService
+        private readonly ThermalPrinterService $printerService,
+        private readonly Msg91WhatsAppService $whatsAppService
     ) {
     }
 
@@ -669,6 +671,23 @@ class RazorpayService
         if ($this->printerService->shouldAutoPrint($order)) {
             // ThermalPrinterService handles exceptions internally and routes to the event's stall printer/queue.
             $this->printerService->printTokenReceipt($order, $token, false);
+        }
+
+        if ($this->whatsAppService->shouldSendForOrder($order)) {
+            try {
+                $order->update([
+                    'whatsapp_status' => Order::WHATSAPP_STATUS_PENDING,
+                    'whatsapp_error' => null,
+                ]);
+
+                SendOrderWhatsAppConfirmation::dispatch($order->id)->afterCommit();
+            } catch (Throwable $e) {
+                Log::warning('Failed to dispatch WhatsApp order confirmation', [
+                    'order_id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
     }
 }

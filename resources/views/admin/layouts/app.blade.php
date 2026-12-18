@@ -89,9 +89,13 @@
                 <i class="bi bi-receipt-cutoff"></i>
                 <span>Orders</span>
             </a>
-            <a href="{{ route('admin.tokens.index') }}" class="sidebar-link {{ request()->routeIs('admin.tokens.*') ? 'active' : '' }}">
+            <a href="{{ route('admin.tokens.index') }}" class="sidebar-link {{ request()->routeIs('admin.tokens.index') ? 'active' : '' }}">
                 <i class="bi bi-ticket-perforated-fill"></i>
                 <span>Tokens</span>
+            </a>
+            <a href="{{ route('admin.tokens.order-management') }}" class="sidebar-link {{ request()->routeIs('admin.tokens.order-management') ? 'active' : '' }}" @if ($isSuperNav) style="display: none;" @endif>
+                <i class="bi bi-card-checklist"></i>
+                <span>Token Orders</span>
             </a>
             <a href="{{ route('admin.payments.index') }}" class="sidebar-link {{ request()->routeIs('admin.payments.*') ? 'active' : '' }}">
                 <i class="bi bi-credit-card-2-front-fill"></i>

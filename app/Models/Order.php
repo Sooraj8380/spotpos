@@ -21,6 +21,10 @@ class Order extends Model
     public const STATUS_CANCELLED = 'cancelled';
     public const STATUS_REFUNDED = 'refunded';
 
+    public const WHATSAPP_STATUS_PENDING = 'pending';
+    public const WHATSAPP_STATUS_SENT = 'sent';
+    public const WHATSAPP_STATUS_FAILED = 'failed';
+
     public const ORDER_STATUSES = [
         self::STATUS_PAYMENT_PENDING => 'Payment Pending',
         self::STATUS_PAID => 'Paid',
@@ -57,6 +61,10 @@ class Order extends Model
         'ordered_at',
         'paid_at',
         'completed_at',
+        'whatsapp_status',
+        'whatsapp_sent_at',
+        'whatsapp_request_id',
+        'whatsapp_error',
     ];
 
     protected $casts = [
@@ -68,6 +76,7 @@ class Order extends Model
         'ordered_at' => 'datetime',
         'paid_at' => 'datetime',
         'completed_at' => 'datetime',
+        'whatsapp_sent_at' => 'datetime',
     ];
 
     public function event(): BelongsTo

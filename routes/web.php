@@ -66,12 +66,17 @@ Route::prefix('admin')->middleware('prevent.back')->group(function (): void {
         Route::patch('/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('orders.update-status');
         Route::post('/orders/{order}/print-receipt', [OrderController::class, 'printReceipt'])->name('orders.print-receipt');
         Route::post('/orders/{order}/reprint-token', [OrderController::class, 'reprintToken'])->name('orders.reprint-token');
+        Route::post('/orders/{order}/resend-whatsapp', [OrderController::class, 'resendWhatsApp'])->name('orders.resend-whatsapp');
         Route::get('/orders/{order}/receipt/preview', [OrderController::class, 'previewReceipt'])->name('orders.receipt.preview');
 
         // Tokens & Thermal Printer (Event-scoped for Stall Handlers)
         Route::get('/tokens', [TokenController::class, 'index'])->name('tokens.index');
+        Route::get('/tokens/order-management', [TokenController::class, 'orderManagement'])->name('tokens.order-management');
+        Route::get('/tokens/order-management/feed', [TokenController::class, 'orderManagementFeed'])->name('tokens.order-management.feed');
+        Route::redirect('/tokens/order-managemnet', '/admin/tokens/order-management')->name('tokens.order-managemnet');
         Route::get('/tokens/{token}', [TokenController::class, 'show'])->name('tokens.show');
         Route::patch('/tokens/{token}/status', [TokenController::class, 'updateStatus'])->name('tokens.update-status');
+        Route::patch('/tokens/{token}/delivery-status', [TokenController::class, 'updateDeliveryStatus'])->name('tokens.delivery-status');
         Route::post('/tokens/{token}/print', [TokenController::class, 'print'])->name('tokens.print');
         Route::get('/tokens/{token}/receipt', [TokenController::class, 'previewReceipt'])->name('tokens.receipt');
 

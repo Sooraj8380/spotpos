@@ -3,10 +3,12 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Services\Msg91WhatsAppService;
 use App\Services\SettingService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class SettingController extends Controller
@@ -17,13 +19,39 @@ class SettingController extends Controller
 
     public function index(): View
     {
+        $display = $this->settings->allForDisplay();
+        $envAuthKey = trim((string) config('services.msg91.auth_key', ''));
+        $dbAuthKey = $display['msg91_auth_key'] ?? null;
+
         return view('admin.settings.index', [
-            'settings' => $this->settings->allForDisplay(),
+            'settings' => $display,
+            'whatsappTemplateFields' => Msg91WhatsAppService::AVAILABLE_TEMPLATE_FIELDS,
+            'msg91AuthConfigured' => (! empty($dbAuthKey['has_value'])) || $envAuthKey !== '',
+            'msg91AuthMasked' => ! empty($dbAuthKey['has_value'])
+                ? (string) $dbAuthKey['masked']
+                : ($envAuthKey !== '' ? 'Configured in .env (••••' . substr($envAuthKey, -4) . ')' : ''),
+            'msg91Defaults' => [
+                'msg91_enabled' => filter_var($this->settings->get('msg91_enabled', false), FILTER_VALIDATE_BOOLEAN) ? '1' : '0',
+                'msg91_send_for_non_event' => filter_var($this->settings->get('msg91_send_for_non_event', true), FILTER_VALIDATE_BOOLEAN) ? '1' : '0',
+                'msg91_integrated_number' => (string) $this->settings->get('msg91_integrated_number', '917736940405'),
+                'msg91_template_name' => (string) $this->settings->get('msg91_template_name', 'event_order_confirmation'),
+                'msg91_template_language' => (string) $this->settings->get('msg91_template_language', 'en'),
+                'msg91_namespace' => (string) ($this->settings->get('msg91_namespace', '') ?? ''),
+                'msg91_default_country_code' => (string) $this->settings->get('msg91_default_country_code', '91'),
+                'msg91_body_1' => (string) $this->settings->get('msg91_body_1', 'token_number'),
+                'msg91_body_2' => (string) $this->settings->get('msg91_body_2', 'ordered_at'),
+                'msg91_body_3' => (string) $this->settings->get('msg91_body_3', 'event_name'),
+                'msg91_body_4' => (string) $this->settings->get('msg91_body_4', 'items_names'),
+                'msg91_body_5' => (string) $this->settings->get('msg91_body_5', 'total_products'),
+                'msg91_body_6' => (string) $this->settings->get('msg91_body_6', 'total_amount'),
+            ],
         ]);
     }
 
     public function update(Request $request): RedirectResponse
     {
+        $templateFieldRule = ['nullable', 'string', Rule::in(array_keys(Msg91WhatsAppService::AVAILABLE_TEMPLATE_FIELDS))];
+
         $validated = $request->validate([
             // Shop
             'shop_name' => ['required', 'string', 'max:150'],
@@ -46,6 +74,22 @@ class SettingController extends Controller
             'printer_paper_width' => ['required', 'in:58,80'],
             'printer_auto_print' => ['nullable', 'boolean'],
             'printer_print_logo' => ['nullable', 'boolean'],
+
+            // MSG91 WhatsApp
+            'msg91_enabled' => ['nullable', 'boolean'],
+            'msg91_send_for_non_event' => ['nullable', 'boolean'],
+            'msg91_auth_key' => ['nullable', 'string', 'max:200'],
+            'msg91_integrated_number' => ['nullable', 'string', 'regex:/^[0-9+\-\s]{10,20}$/'],
+            'msg91_template_name' => ['nullable', 'string', 'max:100'],
+            'msg91_template_language' => ['nullable', 'string', 'max:20'],
+            'msg91_namespace' => ['nullable', 'string', 'max:150'],
+            'msg91_default_country_code' => ['nullable', 'string', 'regex:/^[0-9]{1,4}$/'],
+            'msg91_body_1' => $templateFieldRule,
+            'msg91_body_2' => $templateFieldRule,
+            'msg91_body_3' => $templateFieldRule,
+            'msg91_body_4' => $templateFieldRule,
+            'msg91_body_5' => $templateFieldRule,
+            'msg91_body_6' => $templateFieldRule,
         ]);
 
         $validated['printer_connection'] = match ($validated['printer_driver']) {
@@ -91,6 +135,44 @@ class SettingController extends Controller
         // Boolean toggles
         $this->settings->set('printer_auto_print', $request->boolean('printer_auto_print') ? '1' : '0', 'printer');
         $this->settings->set('printer_print_logo', $request->boolean('printer_print_logo') ? '1' : '0', 'printer');
+
+        // MSG91 WhatsApp settings (persisted only when submitted; auth key is encrypted at rest)
+        $msg91PlainKeys = [
+            'msg91_integrated_number',
+            'msg91_template_name',
+            'msg91_template_language',
+            'msg91_namespace',
+            'msg91_default_country_code',
+            'msg91_body_1',
+            'msg91_body_2',
+            'msg91_body_3',
+            'msg91_body_4',
+            'msg91_body_5',
+            'msg91_body_6',
+        ];
+
+        foreach ($msg91PlainKeys as $key) {
+            if ($request->has($key)) {
+                $val = $validated[$key] ?? null;
+                if ($key === 'msg91_integrated_number' && is_string($val)) {
+                    $val = preg_replace('/\D+/', '', $val) ?? '';
+                }
+                $this->settings->set($key, $val, 'whatsapp');
+            }
+        }
+
+        if ($request->has('msg91_enabled')) {
+            $this->settings->set('msg91_enabled', $request->boolean('msg91_enabled') ? '1' : '0', 'whatsapp');
+        }
+
+        if ($request->has('msg91_send_for_non_event')) {
+            $this->settings->set('msg91_send_for_non_event', $request->boolean('msg91_send_for_non_event') ? '1' : '0', 'whatsapp');
+        }
+
+        $newAuthKey = trim((string) ($validated['msg91_auth_key'] ?? ''));
+        if ($newAuthKey !== '') {
+            $this->settings->set('msg91_auth_key', $newAuthKey, 'whatsapp', true, true);
+        }
 
         return back()->with('success', 'Settings saved securely.');
     }
